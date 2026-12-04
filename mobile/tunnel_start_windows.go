@@ -4,6 +4,7 @@ package mobile
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel"
@@ -17,6 +18,11 @@ func startPlatformTunnel(parts *tunnelParts, cfg *tunnel.Config, _ int) error {
 	parts.platformHealth = func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		changed, uplinkErr := manager.RefreshPhysicalInterfaces(ctx)
+		if uplinkErr == nil && changed {
+			fmt.Println("NETWORK:UPLINK_CHANGED")
+			Reconnect()
+		}
 		if err := manager.CheckHealth(ctx); err == nil {
 			return nil
 		}
