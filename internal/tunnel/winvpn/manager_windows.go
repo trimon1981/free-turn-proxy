@@ -33,9 +33,14 @@ type Manager struct {
 }
 
 // New creates a manager using the native AWG backend and FreeTurn Wintun alias.
-func New() *Manager {
+func New() *Manager { return NewWithBackend(awg.New(awg.Deps{})) }
+
+// NewWithBackend creates a manager around an existing tunnel backend. This lets
+// the mobile/TURN session and the Windows route manager own the same Wintun device.
+func NewWithBackend(backend tunnel.Backend) *Manager {
+	if backend == nil { backend = awg.New(awg.Deps{}) }
 	return &Manager{
-		backend: awg.New(awg.Deps{}),
+		backend: backend,
 		adapterFactory: func() (winroute.NetworkAdapter, error) {
 			return winroute.NewWindowsAdapter("FreeTurn")
 		},
