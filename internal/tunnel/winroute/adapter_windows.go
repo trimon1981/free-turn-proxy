@@ -108,12 +108,12 @@ func (w *WindowsAdapter) SetMTU(ctx context.Context, mtu int) error {
 func (w *WindowsAdapter) AddAddress(ctx context.Context, prefix netip.Prefix) error {
 	if !prefix.IsValid() { return fmt.Errorf("winroute: invalid address prefix") }
 	family := "IPv4"; if prefix.Addr().Is6() { family = "IPv6" }
-	script := fmt.Sprintf("New-NetIPAddress -InterfaceAlias %s -AddressFamily %s -IPAddress %s -PrefixLength %d -PolicyStore ActiveStore | Out-Null", psQuote(w.Alias), family, psQuote(prefix.Addr().String()), prefix.Bits())
+	script := fmt.Sprintf("$existing=Get-NetIPAddress -IPAddress %s -ErrorAction SilentlyContinue; if ($existing) { throw 'Refusing to add an IP address that is already assigned on this host' }; New-NetIPAddress -InterfaceAlias %s -AddressFamily %s -IPAddress %s -PrefixLength %d -PolicyStore ActiveStore | Out-Null", psQuote(prefix.Addr().String()), psQuote(w.Alias), family, psQuote(prefix.Addr().String()), prefix.Bits())
 	_, err := w.command(ctx, script); return err
 }
 func (w *WindowsAdapter) RemoveAddress(ctx context.Context, prefix netip.Prefix) error {
 	if !prefix.IsValid() { return fmt.Errorf("winroute: invalid address prefix") }
-	script := fmt.Sprintf("Get-NetIPAddress -InterfaceAlias %s -IPAddress %s -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false", psQuote(w.Alias), psQuote(prefix.Addr().String()))
+	script := fmt.Sprintf("Get-NetIPAddress -InterfaceAlias %s -IPAddress %s -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false -PolicyStore ActiveStore", psQuote(w.Alias), psQuote(prefix.Addr().String()))
 	_, err := w.command(ctx, script); return err
 }
 
