@@ -1,0 +1,17 @@
+# Copy this file to tunnel.conf and replace every key/address with values
+# supplied by your VPN provider. This example does not contain working credentials.
+
+[Interface]
+PrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+Address = 10.64.0.2/32
+DNS = 1.1.1.1, 2606:4700:4700::1111
+MTU = 1280
+
+[Peer]
+PublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+Endpoint = 198.51.100.10:51820
+AllowedIPs = 0.0.0.0/0, ::/0
+PersistentKeepalive = 25
+
+# For AmneziaWG, add the provider's [Interface] parameters here, such as
+# Jc, Jmin, Jmax, S1-S4, H1-H4, I1-I5 and HeaderProtectionKey.
