@@ -62,12 +62,38 @@ jobs:
           CGO_ENABLED: '0'
         run: go build -trimpath -o dist/free-turn-proxy-windows-tunnel-amd64.exe ./cmd/windows-tunnel
 
-      - name: Upload build artifact
+      - name: Assemble Windows tunnel distribution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://www.wintun.net/builds/wintun-0.14.1.zip'
+          $archive = Join-Path $env:RUNNER_TEMP 'wintun.zip'
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $expected = '07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51'
+          $actual = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Wintun archive SHA-256 mismatch: $actual" }
+          $extract = Join-Path $env:RUNNER_TEMP 'wintun'
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $dll = Join-Path $extract 'wintun/bin/amd64/wintun.dll'
+          $license = Join-Path $extract 'wintun/LICENSE.txt'
+          if (!(Test-Path $dll) -or !(Test-Path $license)) { throw 'Wintun archive is missing the expected AMD64 DLL or license' }
+          $package = 'dist/package'
+          New-Item -ItemType Directory -Force $package | Out-Null
+          Copy-Item 'dist/free-turn-proxy-windows-tunnel-amd64.exe' $package
+          Copy-Item $dll (Join-Path $package 'wintun.dll')
+          Copy-Item $license (Join-Path $package 'WINTUN-LICENSE.txt')
+          Copy-Item 'docs/windows-client.md' (Join-Path $package 'README.txt')
+          Copy-Item 'examples/windows-tunnel.conf.example' (Join-Path $package 'tunnel.conf.example')
+          Copy-Item 'scripts/windows/Start-FreeTurn.ps1' $package
+          Compress-Archive -Path (Join-Path $package '*') -DestinationPath 'dist/free-turn-proxy-windows-amd64.zip' -Force
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: free-turn-proxy-windows-amd64
           path: |
             dist/free-turn-proxy-windows-amd64.exe
             dist/free-turn-proxy-windows-tunnel-amd64.exe
+            dist/free-turn-proxy-windows-amd64.zip
           if-no-files-found: error
           retention-days: 7
