@@ -160,6 +160,18 @@ func (w *WindowsAdapter) RemoveTunnelRoute(ctx context.Context, prefix netip.Pre
 }
 
 func (w *WindowsAdapter) SetDNS(ctx context.Context, servers []netip.Addr) error {
+	previous, err := w.CurrentDNS(ctx)
+	if err != nil { return fmt.Errorf("winroute: snapshot DNS before update: %w", err) }
+	if err := w.setDNS(ctx, servers); err != nil {
+		if rollbackErr := w.setDNS(ctx, previous); rollbackErr != nil {
+			return fmt.Errorf("%w (DNS rollback also failed: %v)", err, rollbackErr)
+		}
+		return err
+	}
+	return nil
+}
+
+func (w *WindowsAdapter) setDNS(ctx context.Context, servers []netip.Addr) error {
 	v4, v6 := make([]string, 0), make([]string, 0)
 	for _, ip := range servers {
 		if !ip.IsValid() { return fmt.Errorf("winroute: invalid DNS address") }
@@ -170,7 +182,8 @@ func (w *WindowsAdapter) SetDNS(ctx context.Context, servers []netip.Addr) error
 		if len(item.values) == 0 {
 			parts = append(parts, fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias %s -AddressFamily %s -ResetServerAddresses", psQuote(w.Alias), item.family))
 		} else {
-			quoted := make([]string, len(item.values)); for i, value := range item.values { quoted[i] = psQuote(value) }
+			quoted := make([]string, len(item.values))
+			for i, value := range item.values { quoted[i] = psQuote(value) }
 			parts = append(parts, fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias %s -AddressFamily %s -ServerAddresses @(%s)", psQuote(w.Alias), item.family, strings.Join(quoted, ",")))
 		}
 	}
