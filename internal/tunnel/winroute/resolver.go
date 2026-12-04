@@ -48,22 +48,22 @@ func BuildWithResolver(ctx context.Context, cfg *tunnel.Config, resolver Resolve
 		if len(ips) == 0 {
 			return Plan{}, fmt.Errorf("winroute: endpoint %q resolved to no IP addresses", host)
 		}
-		valid := 0
+		validIPs := make([]netip.Addr, 0, len(ips))
 		for _, ip := range ips {
 			if !ip.IsValid() {
 				continue
 			}
+			validIPs = append(validIPs, ip)
 			bits := 128
 			if ip.Is4() {
 				bits = 32
 			}
 			extra = append(extra, netip.PrefixFrom(ip, bits))
-			valid++
 		}
-		if valid == 0 {
+		if len(validIPs) == 0 {
 			return Plan{}, fmt.Errorf("winroute: endpoint %q resolved to no valid IP addresses", host)
 		}
-		resolved.Peers[i].Endpoint = net.JoinHostPort(ips[0].String(), port)
+		resolved.Peers[i].Endpoint = net.JoinHostPort(validIPs[0].String(), port)
 	}
 	plan, err := Build(&resolved)
 	if err != nil {
