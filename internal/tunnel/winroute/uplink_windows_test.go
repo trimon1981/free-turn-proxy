@@ -4,6 +4,7 @@ package winroute
 
 import (
     "context"
+    "net/netip"
     "strings"
     "testing"
 )
@@ -11,7 +12,7 @@ import (
 func TestRefreshOwnedEndpointRoutesUsesCurrentPhysicalPath(t *testing.T) {
     adapter, err := NewWindowsAdapter("FreeTurn")
     if err != nil { t.Fatal(err) }
-    prefix := mustPrefix("203.0.113.4/32")
+    prefix := netip.MustParsePrefix("203.0.113.4/32")
     adapter.endpointRoutes[prefix] = physicalRoute{InterfaceIndex: 7, NextHop: "192.0.2.1"}
     var scripts []string
     adapter.run = func(_ context.Context, script string) ([]byte, error) {
