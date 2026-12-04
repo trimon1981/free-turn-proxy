@@ -49,7 +49,7 @@ func (b *Backend) Up(cfg *tunnel.Config, tunFD int) error {
 		return errors.New("awg: tunnel is already up")
 	}
 
-	tunDev, err := openTUN(tunFD)
+	tunDev, err := openTUN(tunFD, cfg.MTU)
 	if err != nil {
 		return err
 	}
