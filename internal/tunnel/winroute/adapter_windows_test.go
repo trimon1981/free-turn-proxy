@@ -5,6 +5,7 @@ package winroute
 import (
 	"context"
 	"net/netip"
+	"net/netip"
 	"strings"
 	"testing"
 )
@@ -65,5 +66,51 @@ func TestWindowsAdapterRollsBackDNSWhenUpdateFails(t *testing.T) {
 func TestWindowsAdapterRejectsEmptyAlias(t *testing.T) {
 	if _, err := NewWindowsAdapter("  "); err == nil {
 		t.Fatal("expected empty alias error")
+	}
+}
+
+func TestWindowsAdapterPinsEndpointToPhysicalRoute(t *testing.T) {
+	var scripts []string
+	adapter, err := NewWindowsAdapter("FreeTurn")
+	if err != nil { t.Fatal(err) }
+	adapter.run = func(_ context.Context, script string) ([]byte, error) {
+		scripts = append(scripts, script)
+		if strings.Contains(script, "Find-NetRoute") {
+			return []byte("{\"InterfaceIndex\":12,\"NextHop\":\"192.0.2.1\"}"), nil
+		}
+		return []byte{}, nil
+	}
+	prefix := netip.MustParsePrefix("203.0.113.8/32")
+	if err := adapter.AddEndpointRoute(context.Background(), prefix); err != nil { t.Fatal(err) }
+	if err := adapter.RemoveEndpointRoute(context.Background(), prefix); err != nil { t.Fatal(err) }
+	if len(scripts) != 3 { t.Fatalf("got %d commands, want lookup/add/remove", len(scripts)) }
+	if !strings.Contains(scripts[1], "-InterfaceIndex 12") || !strings.Contains(scripts[1], "'192.0.2.1'") {
+		t.Fatalf("endpoint route was not pinned to physical next hop: %s", scripts[1])
+	}
+	if !strings.Contains(scripts[2], "-InterfaceIndex 12") {
+		t.Fatalf("remove command did not target the installed physical route: %s", scripts[2])
+	}
+}
+
+func TestWindowsAdapterAddsAndRemovesTunnelRoute(t *testing.T) {
+	var scripts []string
+	adapter, err := NewWindowsAdapter("FreeTurn")
+	if err != nil { t.Fatal(err) }
+	adapter.run = func(_ context.Context, script string) ([]byte, error) {
+		scripts = append(scripts, script)
+		if strings.Contains(script, "Get-NetIPInterface") {
+			return []byte("42"), nil
+		}
+		return []byte{}, nil
+	}
+	prefix := netip.MustParsePrefix("0.0.0.0/1")
+	if err := adapter.AddTunnelRoute(context.Background(), prefix); err != nil { t.Fatal(err) }
+	if err := adapter.RemoveTunnelRoute(context.Background(), prefix); err != nil { t.Fatal(err) }
+	if len(scripts) != 3 { t.Fatalf("got %d commands, want index/add/remove", len(scripts)) }
+	if !strings.Contains(scripts[1], "-InterfaceIndex 42") || !strings.Contains(scripts[1], "-NextHop '0.0.0.0'") {
+		t.Fatalf("unexpected tunnel route command: %s", scripts[1])
+	}
+	if !strings.Contains(scripts[2], "-InterfaceIndex 42") {
+		t.Fatalf("unexpected tunnel route removal: %s", scripts[2])
 	}
 }
