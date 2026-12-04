@@ -17,7 +17,17 @@ func startPlatformTunnel(parts *tunnelParts, cfg *tunnel.Config, _ int) error {
 	parts.platformHealth = func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		return manager.CheckHealth(ctx)
+		if err := manager.CheckHealth(ctx); err == nil {
+			return nil
+		}
+		// A health mismatch may be caused by a removed route. Restore only
+		// route entries still tracked as owned by this live manager; DNS,
+		// addresses and MTU are never rewritten by this recovery path.
+		if repairErr := manager.RepairRoutes(ctx); repairErr == nil {
+			return nil
+		} else {
+			return repairErr
+		}
 	}
 	parts.platformStop = func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
