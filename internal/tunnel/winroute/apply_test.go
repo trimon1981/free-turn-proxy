@@ -129,3 +129,19 @@ func TestApplyRestoresDNSWhenDNSUpdateReportsFailure(t *testing.T) {
 	got := a.events[len(a.events)-len(wantTail):]
 	if !reflect.DeepEqual(got, wantTail) { t.Fatalf("rollback tail=%v, want %v", got, wantTail) }
 }
+
+func TestApplyValidatesEntirePlanBeforeTouchingHost(t *testing.T) {
+	tests := []struct { name string; plan Plan }{
+		{name:"invalid later address", plan:Plan{MTU:1280, Addresses:[]netip.Prefix{netip.MustParsePrefix("10.0.0.2/24"), {}}}},
+		{name:"duplicate tunnel route", plan:Plan{MTU:1280, TunnelRoutes:[]netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("10.0.0.0/8")}}},
+		{name:"invalid DNS", plan:Plan{MTU:1280, DNS:[]netip.Addr{{}}}},
+		{name:"duplicate DNS", plan:Plan{MTU:1280, DNS:[]netip.Addr{netip.MustParseAddr("1.1.1.1"), netip.MustParseAddr("1.1.1.1")}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := &fakeAdapter{}
+			if _, err := Apply(context.Background(), a, tt.plan); err == nil { t.Fatal("expected validation error") }
+			if len(a.events) != 0 { t.Fatalf("host was queried or changed before validation: %v", a.events) }
+		})
+	}
+}
