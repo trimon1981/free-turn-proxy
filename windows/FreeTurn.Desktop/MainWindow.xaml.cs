@@ -250,7 +250,7 @@ public partial class MainWindow : Window
     private void Connect_Click(object sender, RoutedEventArgs e)
     {
         if (_tunnel is { HasExited: false }) return;
-        var clientProfile = _clientConfigJson is not null && File.Exists(_clientConfigJson);
+        var clientProfile = _clientConfigJson is not null;
         var standaloneConfig = _configPath is not null && File.Exists(_configPath);
         if (!clientProfile && !standaloneConfig)
         {
