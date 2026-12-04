@@ -1,0 +1,50 @@
+# FreeTurn native Windows tunnel client
+
+This is an experimental Windows-only tunnel host. It is not the Android APK
+and it is not yet a release-quality VPN client.
+
+## Build
+
+On a Windows amd64 machine with Go 1.27.4:
+
+```powershell
+go build -o free-turn-proxy-windows-tunnel.exe ./cmd/windows-tunnel
+```
+
+The Windows CI workflow builds this executable as
+`free-turn-proxy-windows-tunnel-amd64.exe`.
+
+## Run
+
+1. Install the Wintun driver from a trusted official distribution.
+2. Open PowerShell as Administrator.
+3. Save a WireGuard/AmneziaWG configuration to a local file. Protect this file:
+   it contains the private key.
+4. Run:
+
+```powershell
+.\free-turn-proxy-windows-tunnel.exe -config .\tunnel.conf
+```
+
+Press Ctrl+C to disconnect. The client attempts to restore the previous Wintun
+DNS and MTU and remove the addresses and routes it added.
+
+## Current limitations
+
+- The application currently accepts a wg-quick style configuration file; it
+  does not yet import Android app subscriptions, QR codes, or APK app state.
+- It creates a Wintun interface named `FreeTurn`; a conflicting existing
+  interface or route can cause startup to fail.
+- Run elevated. NetTCPIP operations require Administrator rights.
+- The endpoint route and interface configuration are applied by PowerShell
+  NetTCPIP cmdlets. The implementation still needs hands-on validation on
+  supported Windows versions, including dual-stack DNS and multiple physical
+  network adapters.
+- There is no verified kill switch. Do not treat this client as leak-proof.
+- If the process is forcibly terminated or the PC loses power, cleanup may not
+  run. Inspect and restore network settings before reconnecting.
+- No GUI, auto-update, service mode, or secure credential store is included.
+
+Do not use this build for sensitive traffic until runtime tests confirm tunnel
+handshake, IPv4/IPv6 routing, DNS behavior, reconnect, shutdown rollback, and
+packet-level leak behavior on a real Windows host.
