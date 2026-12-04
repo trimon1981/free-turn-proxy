@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     private readonly ProfileStore _profileStore = new();
     private List<ConnectionProfile> _profiles = [];
     private string? _configPath;
+    private string? _clientConfigPath;
     private string? _temporaryConfigPath;
     private Process? _tunnel;
     private bool _stopping;
@@ -98,8 +99,7 @@ public partial class MainWindow : Window
 
             // Selecting a saved FreeTurn profile must not leave a previously
             // selected standalone WG file armed behind the profile label.
-            _configPath = null;
-            if (_temporaryConfigPath is not null) TryDeleteTemporaryConfig();
+            ActivateTurnProfile(profile);
             ProfileName.Text = profile.Name;
             ConfigValue.Text = "Профиль FreeTurn (TURN)";
             UpdateConnectAvailability();
@@ -183,6 +183,7 @@ public partial class MainWindow : Window
             _profileStore.Delete(profile.Id);
             if (_temporaryConfigPath is not null) TryDeleteTemporaryConfig();
             _configPath = null;
+            _clientConfigPath = null;
             ReloadProfiles();
             ProfileName.Text = "Конфигурация не выбрана";
             ConfigValue.Text = "Не выбрана";
@@ -206,6 +207,7 @@ public partial class MainWindow : Window
             return;
         }
         TryDeleteTemporaryConfig();
+        _clientConfigPath = null;
         _configPath = dialog.FileName;
         UpdateConnectAvailability();
         ProfileName.Text = Path.GetFileName(_configPath);
@@ -252,9 +254,11 @@ public partial class MainWindow : Window
     private void Connect_Click(object sender, RoutedEventArgs e)
     {
         if (_tunnel is { HasExited: false }) return;
-        if (_configPath is null || !File.Exists(_configPath))
+        var clientProfile = _clientConfigPath is not null && File.Exists(_clientConfigPath);
+        var standaloneConfig = _configPath is not null && File.Exists(_configPath);
+        if (!clientProfile && !standaloneConfig)
         {
-            Log("Подключение недоступно: выберите локальный WG/AWG-файл. Импортированные freeturn:// TURN-профили пока нельзя запускать этим прямым WG-механизмом.");
+            Log("Выберите сохранённый FreeTurn-профиль или локальный WG/AWG-файл.");
             return;
         }
         if (!File.Exists(TunnelExe))
@@ -274,8 +278,8 @@ public partial class MainWindow : Window
                 CreateNoWindow = true,
                 WorkingDirectory = AppContext.BaseDirectory
             };
-            psi.ArgumentList.Add("-config");
-            psi.ArgumentList.Add(_configPath);
+            psi.ArgumentList.Add(clientProfile ? "-client-json" : "-config");
+            psi.ArgumentList.Add(clientProfile ? _clientConfigPath! : _configPath!);
             var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
             process.OutputDataReceived += (_, args) =>
             {
@@ -355,12 +359,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ActivateTurnProfile(ConnectionProfile profile)
+    {
+        if (_temporaryConfigPath is not null) TryDeleteTemporaryConfig();
+        var directory = Path.Combine(Path.GetTempPath(), "FreeTurn", "profiles");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, $"client-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, profile.ConfigJson);
+        _temporaryConfigPath = path;
+        _configPath = null;
+        _clientConfigPath = path;
+        UpdateConnectAvailability();
+    }
+
     private void TryDeleteTemporaryConfig()
     {
         if (_temporaryConfigPath is null) return;
         try { if (File.Exists(_temporaryConfigPath)) File.Delete(_temporaryConfigPath); }
         catch (Exception ex) { Log($"Не удалось удалить временный файл конфигурации: {ex.Message}"); }
         _temporaryConfigPath = null;
+        if (_clientConfigPath is not null && !File.Exists(_clientConfigPath)) _clientConfigPath = null;
     }
 
     private void SetDisconnected()
@@ -373,8 +391,9 @@ public partial class MainWindow : Window
 
     private void UpdateConnectAvailability()
     {
-        ConnectButton.IsEnabled = _configPath is not null
-            && File.Exists(_configPath)
+        var hasClientProfile = _clientConfigPath is not null && File.Exists(_clientConfigPath);
+        var hasStandaloneConfig = _configPath is not null && File.Exists(_configPath);
+        ConnectButton.IsEnabled = (hasClientProfile || hasStandaloneConfig)
             && !(_tunnel is { HasExited: false });
     }
 
