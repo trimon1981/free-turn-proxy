@@ -34,6 +34,27 @@ type Applied struct {
 	dnsSet bool
 }
 
+func validatePlan(plan Plan) error {
+	checkPrefixes := func(kind string, prefixes []netip.Prefix) error {
+		seen := make(map[netip.Prefix]struct{}, len(prefixes))
+		for _, prefix := range prefixes {
+			if !prefix.IsValid() { return fmt.Errorf("winroute: invalid %s prefix %q", kind, prefix) }
+			if _, exists := seen[prefix]; exists { return fmt.Errorf("winroute: duplicate %s prefix %s", kind, prefix) }
+			seen[prefix] = struct{}{}
+		}
+		return nil
+	}
+	if err := checkPrefixes("interface address", plan.Addresses); err != nil { return err }
+	if err := checkPrefixes("endpoint route", plan.EndpointRoutes); err != nil { return err }
+	if err := checkPrefixes("tunnel route", plan.TunnelRoutes); err != nil { return err }
+	seenDNS := make(map[netip.Addr]struct{}, len(plan.DNS))
+	for _, address := range plan.DNS {
+		if !address.IsValid() { return fmt.Errorf("winroute: invalid DNS address %q", address) }
+		if _, exists := seenDNS[address]; exists { return fmt.Errorf("winroute: duplicate DNS address %s", address) }
+		seenDNS[address] = struct{}{}
+	}
+	return nil
+}
 // Apply applies a validated plan transactionally. DNS is changed last so that
 // endpoint resolution and route setup can use the pre-existing network.
 func Apply(ctx context.Context, adapter NetworkAdapter, plan Plan) (*Applied, error) {
@@ -43,6 +64,8 @@ func Apply(ctx context.Context, adapter NetworkAdapter, plan Plan) (*Applied, er
 	if plan.MTU < 576 || plan.MTU > 65535 {
 		return nil, fmt.Errorf("winroute: invalid interface MTU %d", plan.MTU)
 	}
+	// Validate the full plan before querying or mutating host network state.
+	if err := validatePlan(plan); err != nil { return nil, err }
 	previousDNS, err := adapter.CurrentDNS(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("winroute: snapshot DNS: %w", err)
@@ -66,27 +89,18 @@ func Apply(ctx context.Context, adapter NetworkAdapter, plan Plan) (*Applied, er
 	}
 	state.mtuSet = true
 	for _, p := range plan.Addresses {
-		if !p.IsValid() {
-			return fail(fmt.Errorf("winroute: invalid interface address %q", p))
-		}
 		if err := adapter.AddAddress(ctx, p); err != nil {
 			return fail(fmt.Errorf("winroute: add interface address %s: %w", p, err))
 		}
 		state.addresses = append(state.addresses, p)
 	}
 	for _, p := range plan.EndpointRoutes {
-		if !p.IsValid() {
-			return fail(fmt.Errorf("winroute: invalid endpoint route %q", p))
-		}
 		if err := adapter.AddEndpointRoute(ctx, p); err != nil {
 			return fail(fmt.Errorf("winroute: add endpoint route %s: %w", p, err))
 		}
 		state.endpoints = append(state.endpoints, p)
 	}
 	for _, p := range plan.TunnelRoutes {
-		if !p.IsValid() {
-			return fail(fmt.Errorf("winroute: invalid tunnel route %q", p))
-		}
 		if err := adapter.AddTunnelRoute(ctx, p); err != nil {
 			return fail(fmt.Errorf("winroute: add tunnel route %s: %w", p, err))
 		}
