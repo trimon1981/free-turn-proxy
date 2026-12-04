@@ -234,6 +234,9 @@ func runFreeTurnClientRaw(raw []byte) {
 	}()
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
+	healthTicker := time.NewTicker(15 * time.Second)
+	defer healthTicker.Stop()
+	lastHealth := ""
 	for {
 		select {
 		case <-runCtx.Done():
@@ -248,6 +251,14 @@ func runFreeTurnClientRaw(raw []byte) {
 			fmt.Println("STATUS:DISCONNECTED")
 			mobile.SetEventSink(nil)
 			return
+		case <-healthTicker.C:
+			err := mobile.CheckTunnelNetworkHealth()
+			status := "healthy"
+			if err != nil { status = "drift" }
+			if status != lastHealth {
+				if err != nil { fmt.Printf("NETWORK:DRIFT ERROR:%s\\n", err) } else { fmt.Println("NETWORK:HEALTHY") }
+				lastHealth = status
+			}
 		case <-ticker.C:
 			state := mobile.GetState()
 			if state.State == mobile.StateError {
