@@ -3,12 +3,14 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -25,10 +27,15 @@ func main() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		report, err := winroute.DiagnoseWindows(ctx, "FreeTurn")
-		if err != nil { fmt.Fprintf(os.Stderr, "diagnostics failed: %v\\n", err); os.Exit(1) }
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "diagnostics failed: %v\n", err)
+			os.Exit(1)
+		}
 		encoded, _ := json.MarshalIndent(report, "", "  ")
 		fmt.Println(string(encoded))
-		if !report.Administrator || !report.PowerShell || !report.NetTCPIP { os.Exit(1) }
+		if !report.Administrator || !report.PowerShell || !report.NetTCPIP {
+			os.Exit(1)
+		}
 		return
 	}
 	if *configPath == "" {
@@ -51,28 +58,52 @@ func main() {
 	defer stopSignals()
 	if err := manager.Start(runCtx, cfg); err != nil {
 		fmt.Fprintf(os.Stderr, "start tunnel: %v\n", err)
-		// A failed Start can still have a partially-applied network transaction.
-		// Retry cleanup rather than exiting while routes may point at Wintun.
 		for {
 			cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			cleanupErr := manager.Stop(cleanupCtx)
 			cancel()
-			if cleanupErr == nil { break }
+			if cleanupErr == nil {
+				break
+			}
 			fmt.Fprintf(os.Stderr, "network rollback still pending; retrying: %v\n", cleanupErr)
 			time.Sleep(3 * time.Second)
 		}
 		os.Exit(1)
 	}
-	fmt.Println("FreeTurn Windows tunnel is running. Press Ctrl+C to disconnect.")
-	<-runCtx.Done()
+	fmt.Println("STATUS:CONNECTED")
+	fmt.Println("FreeTurn Windows tunnel is running. Send 'stop' or press Ctrl+C to disconnect.")
+
+	// The desktop host runs elevated and controls this process through stdin.
+	// EOF is not treated as a stop request so closing a GUI unexpectedly cannot
+	// silently tear down a tunnel without running the normal cleanup path.
+	stopCommand := make(chan struct{}, 1)
+	go func() {
+		scanner := bufio.NewScanner(os.Stdin)
+		for scanner.Scan() {
+			if strings.EqualFold(strings.TrimSpace(scanner.Text()), "stop") {
+				select {
+				case stopCommand <- struct{}{}:
+				default:
+				}
+				return
+			}
+		}
+	}()
+	select {
+	case <-runCtx.Done():
+	case <-stopCommand:
+		fmt.Println("STATUS:STOPPING")
+	}
 
 	for {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		err := manager.Stop(cleanupCtx)
 		cancel()
-		if err == nil { break }
+		if err == nil {
+			break
+		}
 		fmt.Fprintf(os.Stderr, "disconnect cleanup incomplete; retrying: %v\n", err)
 		time.Sleep(3 * time.Second)
 	}
-	fmt.Println("FreeTurn Windows tunnel stopped.")
+	fmt.Println("STATUS:DISCONNECTED")
 }
