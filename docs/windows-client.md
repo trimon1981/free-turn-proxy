@@ -54,6 +54,10 @@ Alternatively, follow the manual steps below.
 Press Ctrl+C to disconnect. The client attempts to restore the previous Wintun
 DNS and MTU and remove the addresses and routes it added.
 
+## Desktop application shell
+
+The repository also contains a first WPF desktop shell in `windows/FreeTurn.Desktop`. The Windows CI workflow publishes it as a self-contained .NET 8 application and includes it in the distribution ZIP. It currently provides configuration-file selection, a Wintun prerequisite check, tunnel process launch, and an event log. This is an initial UI host, not Android feature parity; the connection workflow still uses the experimental direct wg-quick tunnel executable described above.
+
 ## Current limitations
 
 - The application currently accepts a wg-quick style configuration file; it
@@ -68,7 +72,7 @@ DNS and MTU and remove the addresses and routes it added.
 - There is no verified kill switch. Do not treat this client as leak-proof.
 - If the process is forcibly terminated or the PC loses power, cleanup may not
   run. Inspect and restore network settings before reconnecting.
-- No GUI, auto-update, service mode, or secure credential store is included.
+- The current GUI is only a first shell: no profile database, Android `freeturn://` link/QR import, full relay-mode orchestration, SSH server setup/management, split-tunnel process rules, backup/restore, auto-update, Windows service, or secure credential store is implemented yet.
 
 Do not use this build for sensitive traffic until runtime tests confirm tunnel
 handshake, IPv4/IPv6 routing, DNS behavior, reconnect, shutdown rollback, and
