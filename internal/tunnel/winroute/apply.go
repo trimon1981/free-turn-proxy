@@ -26,6 +26,7 @@ type NetworkAdapter interface {
 type Applied struct {
 	adapter NetworkAdapter
 	dns     []netip.Addr
+	mtu     int
 	mtuSet  bool
 	addresses []netip.Prefix
 	endpoints []netip.Prefix
@@ -111,25 +112,34 @@ func (s *Applied) Close(ctx context.Context) error {
 		}
 	}
 	if s.dnsSet {
-		record(s.adapter.SetDNS(ctx, append([]netip.Addr(nil), s.dns...)))
-		s.dnsSet = false
+		if err := s.adapter.SetDNS(ctx, append([]netip.Addr(nil), s.dns...)); err != nil {
+			record(err)
+		} else {
+			s.dnsSet = false
+		}
 	}
-	for i := len(s.routes)-1; i >= 0; i-- {
-		record(s.adapter.RemoveTunnelRoute(ctx, s.routes[i]))
+	removePrefixes := func(items []netip.Prefix, remove func(context.Context, netip.Prefix) error) []netip.Prefix {
+		remaining := make([]netip.Prefix, 0, len(items))
+		for i := len(items)-1; i >= 0; i-- {
+			if err := remove(ctx, items[i]); err != nil {
+				record(err)
+				remaining = append(remaining, items[i])
+			}
+		}
+		return remaining
 	}
-	s.routes = nil
-	for i := len(s.endpoints)-1; i >= 0; i-- {
-		record(s.adapter.RemoveEndpointRoute(ctx, s.endpoints[i]))
-	}
-	s.endpoints = nil
-	for i := len(s.addresses)-1; i >= 0; i-- {
-		record(s.adapter.RemoveAddress(ctx, s.addresses[i]))
-	}
-	s.addresses = nil
+	s.routes = removePrefixes(s.routes, s.adapter.RemoveTunnelRoute)
+	s.endpoints = removePrefixes(s.endpoints, s.adapter.RemoveEndpointRoute)
+	s.addresses = removePrefixes(s.addresses, s.adapter.RemoveAddress)
 	if s.mtuSet {
-		record(s.adapter.SetMTU(ctx, s.mtu))
-		s.mtuSet = false
+		if err := s.adapter.SetMTU(ctx, s.mtu); err != nil {
+			record(err)
+		} else {
+			s.mtuSet = false
+		}
 	}
-	s.adapter = nil
+	if !s.dnsSet && !s.mtuSet && len(s.routes) == 0 && len(s.endpoints) == 0 && len(s.addresses) == 0 {
+		s.adapter = nil
+	}
 	return firstErr
 }
