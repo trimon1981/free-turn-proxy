@@ -220,7 +220,37 @@ func psArrayPrefixes(items []netip.Prefix) string {
 	return "@(" + strings.Join(values, ",") + ")"
 }
 
- // PhysicalInterfaceIndices returns the currently preferred default-route
+ // PhysicalNetworkSignature captures the selected physical default routes,
+// including gateways. It detects DHCP/gateway changes even when Windows keeps
+// the same interface index (for example, reconnecting Wi-Fi to another AP).
+func (w *WindowsAdapter) PhysicalNetworkSignature(ctx context.Context) (string, error) {
+    query := func(prefix string) (string, error) {
+        script := fmt.Sprintf("(Get-NetRoute -DestinationPrefix %s -PolicyStore ActiveStore | Where-Object { $_.InterfaceAlias -ne %s } | Sort-Object RouteMetric | Select-Object -First 1 InterfaceIndex,NextHop,RouteMetric,InterfaceAlias | ConvertTo-Json -Compress)", psQuote(prefix), psQuote(w.Alias))
+        out, err := w.command(ctx, script)
+        if err != nil { return "", err }
+        trimmed := strings.TrimSpace(string(out))
+        if trimmed == "" || trimmed == "null" { return "none", nil }
+        var route struct {
+            InterfaceIndex uint32
+            NextHop string
+            RouteMetric uint32
+            InterfaceAlias string
+        }
+        if err := json.Unmarshal(out, &route); err != nil {
+            return "", fmt.Errorf("winroute: parse physical route %s: %w", prefix, err)
+        }
+        if route.InterfaceIndex == 0 { return "", fmt.Errorf("winroute: physical route %s has no interface index", prefix) }
+        return fmt.Sprintf("%d|%s|%d|%s", route.InterfaceIndex, route.NextHop, route.RouteMetric, route.InterfaceAlias), nil
+    }
+    v4, err := query("0.0.0.0/0")
+    if err != nil { return "", err }
+    v6, err := query("::/0")
+    if err != nil { return "", err }
+    if v4 == "none" && v6 == "none" { return "", fmt.Errorf("winroute: no active physical default route") }
+    return "v4:"+v4+";v6:"+v6, nil
+}
+
+// PhysicalInterfaceIndices returns the currently preferred default-route
  // interface for each address family. It must be called before tunnel routes
  // are installed, while the host's original default routes are still active.
  func (w *WindowsAdapter) PhysicalInterfaceIndices(ctx context.Context) (uint32, uint32, error) {
