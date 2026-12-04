@@ -26,10 +26,23 @@ func main() {
 	configPath := flag.String("config", "", "path to WireGuard/AmneziaWG configuration file")
 	clientConfigPath := flag.String("validate-client-json", "", "validate a FreeTurn client JSON profile and exit")
 	runClientConfigPath := flag.String("client-json", "", "run a FreeTurn TURN profile through the native Windows Wintun lifecycle")
+	clientConfigStdin := flag.Bool("client-json-stdin", false, "read a base64-encoded FreeTurn profile from stdin before accepting commands")
 	checkOnly := flag.Bool("check", false, "run read-only Windows prerequisite diagnostics and exit")
 	flag.Parse()
+	if *clientConfigStdin {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil { fmt.Fprintf(os.Stderr, "read client config from stdin: %v\\n", err); os.Exit(1) }
+		const prefix = "client-json "
+		if !strings.HasPrefix(strings.TrimSpace(line), prefix) { fmt.Fprintln(os.Stderr, "invalid stdin client config envelope"); os.Exit(1) }
+		raw, err := base64.RawStdEncoding.DecodeString(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), prefix)))
+		if err != nil { fmt.Fprintf(os.Stderr, "decode client config: %v\\n", err); os.Exit(1) }
+		runFreeTurnClientRaw(raw)
+		return
+	}
 	if *runClientConfigPath != "" {
-		runFreeTurnClient(*runClientConfigPath)
+		raw, err := os.ReadFile(*runClientConfigPath)
+		if err != nil { fmt.Fprintf(os.Stderr, "read FreeTurn profile: %v\\n", err); os.Exit(1) }
+		runFreeTurnClientRaw(raw)
 		return
 	}
 	if *clientConfigPath != "" {
@@ -149,12 +162,8 @@ func (desktopEventSink) OnLog(level, msg string, _ int64) {
 func (desktopEventSink) OnVKAuthRequired() { fmt.Println("STATUS:VK_AUTH_REQUIRED") }
 func (desktopEventSink) OnVKCookiesUpdated(string) {}
 
-func runFreeTurnClient(path string) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read FreeTurn profile: %v\n", err)
-		os.Exit(1)
-	}
+func runFreeTurnClientRaw(raw []byte) {
+	raw := []byte{}
 	stateDir, err := os.UserConfigDir()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "resolve user config directory: %v\n", err)
