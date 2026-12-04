@@ -312,6 +312,17 @@ public partial class MainWindow : Window
                         StateText.Text = "Ошибка подключения";
                         StatusValue.Text = "Ошибка";
                     }
+                    else if (args.Data == "STATUS:VK_AUTH_REQUIRED")
+                    {
+                        StateText.Text = "Требуется вход VK";
+                        StatusValue.Text = "Авторизация";
+                        VkSessionButton.IsEnabled = true;
+                    }
+                    else if (args.Data == "STATUS:VK_SESSION_ACCEPTED")
+                    {
+                        VkCookiesBox.Clear();
+                        Log("Сессия VK принята ядром. Cookie не записаны в журнал.");
+                    }
                     else if (args.Data == "STATUS:STOPPING")
                     {
                         StateText.Text = "Отключение…";
@@ -331,6 +342,7 @@ public partial class MainWindow : Window
                 Log($"Процесс туннеля завершился (код {exitCode}).");
                 _stopping = false;
                 TryDeleteTemporaryConfig();
+                VkSessionButton.IsEnabled = false;
             });
 
             if (!process.Start())
@@ -345,9 +357,35 @@ public partial class MainWindow : Window
             StatusValue.Text = "Запуск";
             ConnectButton.IsEnabled = false;
             DisconnectButton.IsEnabled = true;
+            VkSessionButton.IsEnabled = clientProfile;
             Log("Туннель запущен. Ожидание подтверждения от ядра…");
         }
         catch (Exception ex) { Log($"Ошибка запуска: {ex.Message}"); SetDisconnected(); }
+    }
+
+    private async void VkSession_Click(object sender, RoutedEventArgs e)
+    {
+        if (_tunnel is null || _tunnel.HasExited)
+        {
+            Log("Сначала запустите FreeTurn-профиль.");
+            return;
+        }
+        var cookies = VkCookiesBox.Password;
+        if (string.IsNullOrWhiteSpace(cookies))
+        {
+            Log("Введите Cookie авторизованной сессии VK.");
+            return;
+        }
+        try
+        {
+            var payload = JsonSerializer.Serialize(new { Cookies = cookies, UserAgent = VkUserAgentBox.Text });
+            var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            await _tunnel.StandardInput.WriteLineAsync("vk-session " + encoded);
+            await _tunnel.StandardInput.FlushAsync();
+            VkCookiesBox.Clear();
+            Log("Данные сессии переданы процессу ядра через локальный stdin-канал; значение Cookie не журналируется.");
+        }
+        catch (Exception ex) { Log($"Не удалось передать сессию VK: {ex.Message}"); }
     }
 
     private async void Disconnect_Click(object sender, RoutedEventArgs e)
@@ -407,6 +445,7 @@ public partial class MainWindow : Window
         StateText.Text = "Отключено";
         StatusValue.Text = "Не подключено";
         DisconnectButton.IsEnabled = false;
+        VkSessionButton.IsEnabled = false;
         UpdateConnectAvailability();
     }
 
