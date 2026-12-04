@@ -90,8 +90,19 @@ public partial class MainWindow : Window
     {
         if (ProfilesList.SelectedItem is ConnectionProfile profile)
         {
+            if (_tunnel is { HasExited: false })
+            {
+                Log("Активный туннель не изменён. Отключитесь перед выбором другого профиля.");
+                return;
+            }
+
+            // Selecting a saved FreeTurn profile must not leave a previously
+            // selected standalone WG file armed behind the profile label.
+            _configPath = null;
+            if (_temporaryConfigPath is not null) TryDeleteTemporaryConfig();
             ProfileName.Text = profile.Name;
-            ConfigValue.Text = "Профиль FreeTurn";
+            ConfigValue.Text = "Профиль FreeTurn (TURN)";
+            UpdateConnectAvailability();
         }
     }
 
