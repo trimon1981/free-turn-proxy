@@ -14,6 +14,7 @@ import (
 	"github.com/samosvalishe/free-turn-proxy/internal/client/dnsdial"
 	"github.com/samosvalishe/free-turn-proxy/internal/config"
 	"github.com/samosvalishe/free-turn-proxy/internal/logx"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider"
 	"github.com/samosvalishe/free-turn-proxy/internal/provider/vk"
 	"github.com/samosvalishe/free-turn-proxy/internal/proxy/tcprelay"
 	"github.com/samosvalishe/free-turn-proxy/internal/proxy/udprelay"
@@ -55,6 +56,8 @@ const (
 	// Окно проверки живости после пробуждения: рецикл - только если за него не пришло
 	// ни байта. Больше периода keepalive туннеля (25 c у WireGuard по умолчанию).
 	wakeProbeWindow = 30 * time.Second
+	reconnectInitialDelay = time.Second
+	reconnectMaxDelay = 30 * time.Second
 )
 
 type Options struct {
@@ -257,6 +260,7 @@ func (s *Session) Run(ctx context.Context) (err error) {
 
 func (s *Session) relayLoop(ctx context.Context, attempt func(context.Context) error) error {
 	log := s.deps.Logger
+	backoff := reconnectInitialDelay
 	for generation := uint64(1); ; generation++ {
 		startedAt := time.Now()
 		log.Infof("relay start generation=%d", generation)
@@ -283,8 +287,28 @@ func (s *Session) relayLoop(ctx context.Context, attempt func(context.Context) e
 		if ctx.Err() != nil {
 			return err
 		}
-		if err != nil && !errors.Is(err, context.Canceled) {
+		if err == nil || errors.Is(err, context.Canceled) {
+			backoff = reconnectInitialDelay
+			continue
+		}
+		if errors.Is(err, provider.ErrFatalNoStreams) {
 			return err
+		}
+
+		log.Warnf("relay failed; retrying in %s: %v", backoff, err)
+		s.setStatus(PhaseConnecting, 0, "")
+		timer := time.NewTimer(backoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-s.reconnectCh:
+			timer.Stop()
+		case <-timer.C:
+		}
+		if backoff < reconnectMaxDelay {
+			backoff *= 2
+			if backoff > reconnectMaxDelay { backoff = reconnectMaxDelay }
 		}
 	}
 }
