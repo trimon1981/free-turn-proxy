@@ -66,7 +66,7 @@ func (m *Manager) Start(ctx context.Context, cfg *tunnel.Config) error {
 	adapter, err := m.adapterFactory()
 	if err != nil {
 		downErr := m.backend.Down()
-		if downErr != nil { return fmt.Errorf("winvpn: create network adapter: %w (AWG cleanup: %v)", err, downErr) }
+		if downErr != nil { m.up = true; return fmt.Errorf("winvpn: create network adapter: %w (AWG cleanup pending; call Stop to retry: %v)", err, downErr) }
 		return fmt.Errorf("winvpn: create network adapter: %w", err)
 	}
 	applied, err := winroute.Apply(ctx, adapter, plan)
@@ -79,7 +79,7 @@ func (m *Manager) Start(ctx context.Context, cfg *tunnel.Config) error {
 			return fmt.Errorf("winvpn: apply network plan: %w (call Stop to retry cleanup)", err)
 		}
 		downErr := m.backend.Down()
-		if downErr != nil { return fmt.Errorf("winvpn: apply network plan: %w (AWG cleanup: %v)", err, downErr) }
+		if downErr != nil { m.up = true; return fmt.Errorf("winvpn: apply network plan: %w (AWG cleanup pending; call Stop to retry: %v)", err, downErr) }
 		return fmt.Errorf("winvpn: apply network plan: %w", err)
 	}
 	m.applied = applied
