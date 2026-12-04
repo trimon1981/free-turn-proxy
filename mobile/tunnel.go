@@ -100,6 +100,7 @@ func allowedIPs(peers []tunnel.Peer) []string {
 
 type tunnelParts struct {
 	backend    tunnel.Backend
+	platformStop func() error
 	bind       *bind.SinglePeerBind
 	deviceSide net.PacketConn
 	relaySide  net.PacketConn
@@ -144,7 +145,9 @@ func (t *tunnelParts) close() {
 	if t.bind != nil {
 		_ = t.bind.Close()
 	}
-	if t.backend != nil {
+	if t.platformStop != nil {
+		_ = t.platformStop()
+	} else if t.backend != nil {
 		_ = t.backend.Down()
 	}
 	if t.deviceSide != nil {
