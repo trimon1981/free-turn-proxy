@@ -176,7 +176,6 @@ func readStdinLine() (string, error) {
 }
 
 func runFreeTurnClientRaw(raw []byte) {
-	raw := []byte{}
 	stateDir, err := os.UserConfigDir()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "resolve user config directory: %v\n", err)
