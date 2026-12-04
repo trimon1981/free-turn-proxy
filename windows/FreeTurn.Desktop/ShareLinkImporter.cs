@@ -79,10 +79,10 @@ public static class ShareLinkImporter
                 ["interval"] = GetInt(kcp, "interval", 0),
                 ["resend"] = GetInt(kcp, "resend", 0),
                 ["nc"] = GetInt(kcp, "nc", 0),
-                ["sndwnd"] = GetInt(kcp, "sndwnd", 0),
-                ["rcvwnd"] = GetInt(kcp, "rcvwnd", 0),
+                ["sndWnd"] = GetInt(kcp, "sndwnd", 0),
+                ["rcvWnd"] = GetInt(kcp, "rcvwnd", 0),
                 ["mtu"] = GetInt(kcp, "mtu", 0),
-                ["acknodelay"] = GetBool(kcp, "acknodelay")
+                ["ackNoDelay"] = GetBool(kcp, "acknodelay")
             };
         }
         var wg = GetString(root, "wg");
