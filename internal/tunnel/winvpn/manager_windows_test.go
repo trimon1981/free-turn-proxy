@@ -103,3 +103,35 @@ func TestManagerKeepsBackendUpUntilNetworkCleanupSucceeds(t *testing.T) {
 	if backend.downCalls != 1 { t.Fatalf("down calls=%d, want 1", backend.downCalls) }
 	if manager.up { t.Fatal("manager should be stopped after successful retry") }
 }
+
+
+func TestManagerRetriesBackendCleanupAfterAdapterFactoryFailure(t *testing.T) {
+	backend := &fakeBackend{downErr: errors.New("temporary backend shutdown failure")}
+	manager := &Manager{
+		backend: backend,
+		adapterFactory: func() (winroute.NetworkAdapter,error) { return nil, errors.New("adapter creation failed") },
+		resolver: net.DefaultResolver,
+	}
+	if err := manager.Start(context.Background(), validConfig()); err == nil { t.Fatal("expected adapter creation failure") }
+	if !manager.up { t.Fatal("manager must retain pending backend cleanup state") }
+	backend.downErr = nil
+	if err := manager.Stop(context.Background()); err != nil { t.Fatal(err) }
+	if backend.downCalls != 2 { t.Fatalf("down calls=%d, want retry", backend.downCalls) }
+	if manager.up { t.Fatal("manager should be stopped after cleanup retry") }
+}
+
+func TestManagerRetriesBackendCleanupAfterApplyFailure(t *testing.T) {
+	backend := &fakeBackend{downErr: errors.New("temporary backend shutdown failure")}
+	network := &fakeNetwork{fail:true}
+	manager := &Manager{
+		backend: backend,
+		adapterFactory: func() (winroute.NetworkAdapter,error) { return network,nil },
+		resolver: net.DefaultResolver,
+	}
+	if err := manager.Start(context.Background(), validConfig()); err == nil { t.Fatal("expected network setup failure") }
+	if !manager.up { t.Fatal("manager must retain pending backend cleanup state") }
+	backend.downErr = nil
+	if err := manager.Stop(context.Background()); err != nil { t.Fatal(err) }
+	if backend.downCalls != 2 { t.Fatalf("down calls=%d, want retry", backend.downCalls) }
+	if manager.up { t.Fatal("manager should be stopped after cleanup retry") }
+}
