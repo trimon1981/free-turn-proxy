@@ -5,9 +5,9 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/samosvalishe/free-turn-proxy/internal/logx"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider"
 )
 
 func TestRelayLoopRetriesTransientFailure(t *testing.T) {
@@ -39,7 +39,7 @@ func TestRelayLoopDoesNotRetryFatalProviderFailure(t *testing.T) {
 	var attempts atomic.Int32
 	err := s.relayLoop(context.Background(), func(context.Context) error {
 		attempts.Add(1)
-		return errors.Join(errors.New("no streams"), errors.New("fatal"))
+		return errors.Join(provider.ErrFatalNoStreams, errors.New("no streams"))
 	})
 	if err == nil { t.Fatal("expected fatal error") }
 	if attempts.Load() != 1 { t.Fatalf("attempts = %d, want 1", attempts.Load()) }
@@ -55,5 +55,4 @@ func TestReconnectBackoffIsBounded(t *testing.T) {
 		}
 	}
 	if delay != reconnectMaxDelay { t.Fatalf("final delay = %s, want %s", delay, reconnectMaxDelay) }
-	_ = time.Second
 }
