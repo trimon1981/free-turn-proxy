@@ -101,6 +101,7 @@ func allowedIPs(peers []tunnel.Peer) []string {
 type tunnelParts struct {
 	backend    tunnel.Backend
 	platformStop func() error
+	platformHealth func() error
 	bind       *bind.SinglePeerBind
 	deviceSide net.PacketConn
 	relaySide  net.PacketConn
@@ -156,6 +157,16 @@ func (t *tunnelParts) close() {
 	if t.relaySide != nil {
 		_ = t.relaySide.Close()
 	}
+}
+
+// CheckTunnelNetworkHealth performs a read-only check of the active platform
+// tunnel configuration. An empty result means the platform adapter has no checker.
+func CheckTunnelNetworkHealth() error {
+	l := current.Load()
+	if l == nil || l.tunnel == nil || l.tunnel.platformHealth == nil {
+		return nil
+	}
+	return l.tunnel.platformHealth()
 }
 
 // StartTunnel запускает сессию с переданным tun FD (хост передаёт дубликат fd).
