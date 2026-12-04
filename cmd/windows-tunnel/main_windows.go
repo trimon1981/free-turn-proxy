@@ -30,7 +30,7 @@ func main() {
 	checkOnly := flag.Bool("check", false, "run read-only Windows prerequisite diagnostics and exit")
 	flag.Parse()
 	if *clientConfigStdin {
-		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		line, err := readStdinLine()
 		if err != nil { fmt.Fprintf(os.Stderr, "read client config from stdin: %v\n", err); os.Exit(1) }
 		const prefix = "client-json "
 		if !strings.HasPrefix(strings.TrimSpace(line), prefix) { fmt.Fprintln(os.Stderr, "invalid stdin client config envelope"); os.Exit(1) }
@@ -161,6 +161,19 @@ func (desktopEventSink) OnLog(level, msg string, _ int64) {
 }
 func (desktopEventSink) OnVKAuthRequired() { fmt.Println("STATUS:VK_AUTH_REQUIRED") }
 func (desktopEventSink) OnVKCookiesUpdated(string) {}
+
+func readStdinLine() (string, error) {
+	var line strings.Builder
+	var one [1]byte
+	for {
+		n, err := os.Stdin.Read(one[:])
+		if n > 0 {
+			if one[0] == '\\n' { return line.String(), nil }
+			if one[0] != '\\r' { line.WriteByte(one[0]) }
+		}
+		if err != nil { return "", err }
+	}
+}
 
 func runFreeTurnClientRaw(raw []byte) {
 	raw := []byte{}
