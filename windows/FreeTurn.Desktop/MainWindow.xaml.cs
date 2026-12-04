@@ -292,6 +292,7 @@ public partial class MainWindow : Window
                     {
                         StateText.Text = "Подключено";
                         StatusValue.Text = "Активно";
+                        ReconnectButton.IsEnabled = true;
                     }
                     else if (args.Data.StartsWith("STATE:auth_required", StringComparison.Ordinal))
                     {
@@ -307,6 +308,12 @@ public partial class MainWindow : Window
                     {
                         StateText.Text = "Ошибка подключения";
                         StatusValue.Text = "Ошибка";
+                    }
+                    else if (args.Data == "STATUS:RECONNECT_REQUESTED")
+                    {
+                        StateText.Text = "Переподключение…";
+                        StatusValue.Text = "Переподключение";
+                        Log("Ядро получило запрос на пересоздание TURN-аллокаций.");
                     }
                     else if (args.Data == "STATUS:VK_AUTH_REQUIRED")
                     {
@@ -339,6 +346,7 @@ public partial class MainWindow : Window
                 _stopping = false;
                 TryDeleteTemporaryConfig();
                 VkSessionButton.IsEnabled = false;
+                ReconnectButton.IsEnabled = false;
             });
 
             if (!process.Start())
@@ -384,6 +392,19 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log($"Не удалось передать сессию VK: {ex.Message}"); }
     }
 
+    private async void Reconnect_Click(object sender, RoutedEventArgs e)
+    {
+        if (_tunnel is null || _tunnel.HasExited) return;
+        try
+        {
+            await _tunnel.StandardInput.WriteLineAsync("reconnect");
+            await _tunnel.StandardInput.FlushAsync();
+            StateText.Text = "Переподключение…";
+            StatusValue.Text = "Переподключение";
+        }
+        catch (Exception ex) { Log($"Не удалось запросить переподключение: {ex.Message}"); }
+    }
+
     private async void Disconnect_Click(object sender, RoutedEventArgs e)
     {
         if (_tunnel is null || _tunnel.HasExited) { SetDisconnected(); return; }
@@ -392,6 +413,7 @@ public partial class MainWindow : Window
         StateText.Text = "Отключение…";
         StatusValue.Text = "Отключение";
         DisconnectButton.IsEnabled = false;
+        ReconnectButton.IsEnabled = false;
         try
         {
             await _tunnel.StandardInput.WriteLineAsync("stop");
@@ -441,6 +463,7 @@ public partial class MainWindow : Window
         StateText.Text = "Отключено";
         StatusValue.Text = "Не подключено";
         DisconnectButton.IsEnabled = false;
+        ReconnectButton.IsEnabled = false;
         VkSessionButton.IsEnabled = false;
         UpdateConnectAvailability();
     }
