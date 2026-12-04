@@ -89,6 +89,27 @@ func TestApplyRollsBackWhenRouteAdditionFails(t *testing.T) {
 	if !reflect.DeepEqual(got, wantTail) { t.Fatalf("rollback tail=%v, want %v", got, wantTail) }
 }
 
+func TestCloseCanRetryFailedCleanup(t *testing.T) {
+	a := &fakeAdapter{failAt: "route-:10.0.0.0/8"}
+	state := &Applied{
+		adapter: a,
+		routes: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")},
+	}
+	if err := state.Close(context.Background()); err == nil {
+		t.Fatal("expected first cleanup attempt to fail")
+	}
+	if state.adapter == nil || len(state.routes) != 1 {
+		t.Fatal("failed cleanup state was discarded")
+	}
+	a.failAt = ""
+	if err := state.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if state.adapter != nil || len(state.routes) != 0 {
+		t.Fatal("cleanup state should be cleared after successful retry")
+	}
+}
+
 func TestApplyRejectsInvalidMTUBeforeChangingNetwork(t *testing.T) {
 	a := &fakeAdapter{}
 	if _, err := Apply(context.Background(), a, Plan{MTU: 0}); err == nil { t.Fatal("expected invalid MTU") }
