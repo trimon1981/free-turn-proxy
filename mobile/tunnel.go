@@ -160,7 +160,7 @@ func (t *tunnelParts) close() {
 
 // StartTunnel запускает сессию с переданным tun FD (хост передаёт дубликат fd).
 func StartTunnel(configJSON string, tunFD int) error {
-	if err := checkTunFD(tunFD); err != nil {
+	if err := validateTunFD(tunFD); err != nil {
 		return err
 	}
 	mu.Lock()
@@ -174,7 +174,7 @@ func StartTunnel(configJSON string, tunFD int) error {
 }
 
 // checkTunFD валидирует FD до передачи ядру (0 - stdin процесса).
-func checkTunFD(fd int) error {
+func validateTunFD(fd int) error {
 	if fd <= 0 {
 		return fmt.Errorf("bad tun fd %d", fd)
 	}
