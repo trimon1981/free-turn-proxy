@@ -1,0 +1,72 @@
+name: Windows port checks
+
+on:
+  push:
+    branches: [windows-port]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          check-latest: false
+
+      - name: Check Go formatting
+        shell: pwsh
+        run: |
+          $files = git ls-files '*.go'
+          if (-not $files) { throw 'No Go files found' }
+          $bad = gofmt -l $files
+          if ($bad) {
+            Write-Error ('Go files need gofmt:' + [Environment]::NewLine + ($bad -join [Environment]::NewLine))
+          }
+
+      - name: Check PowerShell scripts syntax
+        shell: pwsh
+        run: |
+          $scripts = Get-ChildItem -Path . -Recurse -Filter *.ps1
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_.ToString() }
+              throw ('PowerShell parse failed: ' + $script.FullName)
+            }
+          }
+
+      - name: Download Go modules
+        run: go mod download
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Unit tests
+        run: go test ./...
+
+      - name: Build Windows amd64 CLI
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+        run: go build -trimpath -o dist/free-turn-proxy-windows-amd64.exe ./cmd/free-turn-proxy
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: free-turn-proxy-windows-amd64
+          path: dist/free-turn-proxy-windows-amd64.exe
+          if-no-files-found: error
+          retention-days: 7
