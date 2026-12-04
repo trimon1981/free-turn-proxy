@@ -173,8 +173,8 @@ func StartTunnel(configJSON string, tunFD int) error {
 	return startLocked(configJSON, tunFD, true)
 }
 
-// checkTunFD валидирует FD до передачи ядру (0 - stdin процесса).
-func validateTunFD(fd int) error {
+// checkTunFD валидирует FD для прямого туннеля (0 - stdin процесса).
+func checkTunFD(fd int) error {
 	if fd <= 0 {
 		return fmt.Errorf("bad tun fd %d", fd)
 	}
