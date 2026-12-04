@@ -136,3 +136,27 @@ func TestWindowsAdapterSetsMixedFamilyDNSInOneSupportedCommand(t *testing.T) {
 	}
 	if strings.Contains(cmd, "-AddressFamily") { t.Fatalf("unsupported AddressFamily parameter present: %s", cmd) }
 }
+
+
+func TestWindowsAdapterGuardsAddressConflictsAndScopesRemoval(t *testing.T) {
+	var scripts []string
+	adapter, err := NewWindowsAdapter("FreeTurn")
+	if err != nil { t.Fatal(err) }
+	adapter.run = func(_ context.Context, script string) ([]byte, error) {
+		scripts = append(scripts, script)
+		return []byte{}, nil
+	}
+	prefix := netip.MustParsePrefix("10.10.0.2/32")
+	if err := adapter.AddAddress(context.Background(), prefix); err != nil { t.Fatal(err) }
+	if err := adapter.RemoveAddress(context.Background(), prefix); err != nil { t.Fatal(err) }
+	if len(scripts) != 2 { t.Fatalf("got %d commands, want add + remove", len(scripts)) }
+	if !strings.Contains(scripts[0], "Get-NetIPAddress -IPAddress '10.10.0.2'") ||
+		!strings.Contains(scripts[0], "Refusing to add an IP address that is already assigned on this host") ||
+		!strings.Contains(scripts[0], "-PolicyStore ActiveStore") {
+		t.Fatalf("address creation lacks conflict guard: %s", scripts[0])
+	}
+	if !strings.Contains(scripts[1], "-PolicyStore ActiveStore") ||
+		!strings.Contains(scripts[1], "Remove-NetIPAddress -Confirm:$false -PolicyStore ActiveStore") {
+		t.Fatalf("address cleanup is not limited to ActiveStore: %s", scripts[1])
+	}
+}
