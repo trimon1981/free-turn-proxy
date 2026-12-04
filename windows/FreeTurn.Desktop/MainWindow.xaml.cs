@@ -397,8 +397,9 @@ public partial class MainWindow : Window
         if (_temporaryConfigPath is null) return;
         try { if (File.Exists(_temporaryConfigPath)) File.Delete(_temporaryConfigPath); }
         catch (Exception ex) { Log($"Не удалось удалить временный файл конфигурации: {ex.Message}"); }
+        if (string.Equals(_clientConfigPath, _temporaryConfigPath, StringComparison.OrdinalIgnoreCase))
+            _clientConfigPath = null;
         _temporaryConfigPath = null;
-        if (_clientConfigPath is not null && !File.Exists(_clientConfigPath)) _clientConfigPath = null;
     }
 
     private void SetDisconnected()
