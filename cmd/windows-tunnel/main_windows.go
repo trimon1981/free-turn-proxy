@@ -168,8 +168,8 @@ func readStdinLine() (string, error) {
 	for {
 		n, err := os.Stdin.Read(one[:])
 		if n > 0 {
-			if one[0] == '\\n' { return line.String(), nil }
-			if one[0] != '\\r' { line.WriteByte(one[0]) }
+			if one[0] == '\n' { return line.String(), nil }
+			if one[0] != '\r' { line.WriteByte(one[0]) }
 		}
 		if err != nil { return "", err }
 	}
