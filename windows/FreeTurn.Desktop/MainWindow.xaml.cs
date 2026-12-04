@@ -23,6 +23,7 @@ public partial class MainWindow : Window
         Log("FreeTurn Windows desktop shell запущен с правами администратора.");
         Log("Профили сохраняются в зашифрованном виде через Windows DPAPI (CurrentUser).");
         ReloadProfiles();
+        UpdateConnectAvailability();
     }
 
     private string TunnelExe => Path.Combine(AppContext.BaseDirectory, "free-turn-proxy-windows-tunnel-amd64.exe");
@@ -105,7 +106,14 @@ public partial class MainWindow : Window
         // A share-link WG payload is the inner device tunnel transported by
         // the FreeTurn TURN session. Launching it as a standalone WG tunnel
         // would bypass TURN and change the meaning of the imported profile.
+        if (_tunnel is { HasExited: false })
+        {
+            Log("Сначала отключите активный туннель, затем меняйте профиль.");
+            return;
+        }
+
         _configPath = null;
+        UpdateConnectAvailability();
         if (_temporaryConfigPath is not null) TryDeleteTemporaryConfig();
         ProfileName.Text = profile.Name;
         ConfigValue.Text = "Профиль FreeTurn (TURN)";
@@ -181,8 +189,14 @@ public partial class MainWindow : Window
             CheckFileExists = true
         };
         if (dialog.ShowDialog(this) != true) return;
+        if (_tunnel is { HasExited: false })
+        {
+            Log("Сначала отключите активный туннель, затем выбирайте другую конфигурацию.");
+            return;
+        }
         TryDeleteTemporaryConfig();
         _configPath = dialog.FileName;
+        UpdateConnectAvailability();
         ProfileName.Text = Path.GetFileName(_configPath);
         ConfigValue.Text = Path.GetFileName(_configPath);
         Log($"Выбрана конфигурация: {_configPath}");
@@ -229,7 +243,7 @@ public partial class MainWindow : Window
         if (_tunnel is { HasExited: false }) return;
         if (_configPath is null || !File.Exists(_configPath))
         {
-            Log("Сначала выберите WG/AWG конфигурацию или профиль, содержащий WG/AWG-конфигурацию.");
+            Log("Подключение недоступно: выберите локальный WG/AWG-файл. Импортированные freeturn:// TURN-профили пока нельзя запускать этим прямым WG-механизмом.");
             return;
         }
         if (!File.Exists(TunnelExe))
@@ -342,8 +356,15 @@ public partial class MainWindow : Window
     {
         StateText.Text = "Отключено";
         StatusValue.Text = "Не подключено";
-        ConnectButton.IsEnabled = true;
         DisconnectButton.IsEnabled = false;
+        UpdateConnectAvailability();
+    }
+
+    private void UpdateConnectAvailability()
+    {
+        ConnectButton.IsEnabled = _configPath is not null
+            && File.Exists(_configPath)
+            && !(_tunnel is { HasExited: false });
     }
 
     private void Log(string message)
