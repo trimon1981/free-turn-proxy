@@ -100,13 +100,11 @@ func (m *Manager) Start(ctx context.Context, cfg *tunnel.Config) error {
 		netctl.SetPhysicalInterfaceIndices(v4, v6)
 		m.physicalV4, m.physicalV6 = v4, v6
 		if signer, ok := adapter.(interface { PhysicalNetworkSignature(context.Context) (string, error) }); ok {
-			signature, sigErr := signer.PhysicalNetworkSignature(ctx)
-			if sigErr != nil {
-				netctl.SetPhysicalInterfaceIndices(0, 0)
-				_ = m.backend.Down()
-				return fmt.Errorf("winvpn: capture physical network signature: %w", sigErr)
+			// Interface indices remain the required socket pinning baseline. A
+			// missing signature only disables gateway-only change detection.
+			if signature, sigErr := signer.PhysicalNetworkSignature(ctx); sigErr == nil {
+				m.physicalSignature = signature
 			}
-			m.physicalSignature = signature
 		}
 	}
 	applied, err := winroute.Apply(ctx, adapter, plan)
