@@ -26,6 +26,19 @@ It reports administrator status, availability of required NetTCPIP cmdlets, and
 whether the `FreeTurn` adapter already exists. The adapter may be absent before
 the first tunnel start; that alone is not a failure.
 
+## Windows distribution ZIP
+
+The CI job assembles `free-turn-proxy-windows-amd64.zip` with the native
+tunnel executable, the official AMD64 `wintun.dll`, its license, a sample
+configuration, and an elevated PowerShell launcher. The Wintun 0.14.1 archive
+is downloaded from wintun.net and its published SHA-256 is verified before
+the DLL is included. The DLL is distributed unchanged.
+
+Extract the ZIP to a folder, copy `tunnel.conf.example` to `tunnel.conf`,
+edit it with the credentials and endpoint supplied by your VPN provider, then
+run `Start-FreeTurn.ps1`. Windows will request Administrator approval.
+Alternatively, follow the manual steps below.
+
 ## Run
 
 1. Install the Wintun driver from a trusted official distribution.
