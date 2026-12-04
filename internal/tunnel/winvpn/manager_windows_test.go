@@ -17,7 +17,7 @@ type fakeBackend struct { upCalls, downCalls int; upErr, downErr error }
 func (f *fakeBackend) Up(_ *tunnel.Config, _ int) error { f.upCalls++; return f.upErr }
 func (f *fakeBackend) Down() error { f.downCalls++; return f.downErr }
 
-type fakeNetwork struct { fail bool }
+type fakeNetwork struct { fail bool; failRemove bool }
 func (f *fakeNetwork) CurrentDNS(context.Context) ([]netip.Addr,error) { return []netip.Addr{netip.MustParseAddr("9.9.9.9")},nil }
 func (f *fakeNetwork) CurrentMTU(context.Context) (int,error) { return 1500,nil }
 func (f *fakeNetwork) SetMTU(context.Context,int) error { return nil }
@@ -26,7 +26,7 @@ func (f *fakeNetwork) RemoveAddress(context.Context,netip.Prefix) error { return
 func (f *fakeNetwork) AddEndpointRoute(context.Context,netip.Prefix) error { return nil }
 func (f *fakeNetwork) RemoveEndpointRoute(context.Context,netip.Prefix) error { return nil }
 func (f *fakeNetwork) AddTunnelRoute(context.Context,netip.Prefix) error { if f.fail { return errors.New("injected route failure") }; return nil }
-func (f *fakeNetwork) RemoveTunnelRoute(context.Context,netip.Prefix) error { return nil }
+func (f *fakeNetwork) RemoveTunnelRoute(context.Context,netip.Prefix) error { if f.failRemove { return errors.New("injected cleanup failure") }; return nil }
 func (f *fakeNetwork) SetDNS(context.Context,[]netip.Addr) error { return nil }
 
 func validConfig() *tunnel.Config {
@@ -83,4 +83,23 @@ func TestManagerRejectsSecondStart(t *testing.T) {
 	if err := manager.Start(context.Background(), validConfig()); err != nil { t.Fatal(err) }
 	if err := manager.Start(context.Background(), validConfig()); err == nil { t.Fatal("expected duplicate start error") }
 	if backend.upCalls != 1 { t.Fatalf("up calls=%d, want 1", backend.upCalls) }
+}
+
+func TestManagerKeepsBackendUpUntilNetworkCleanupSucceeds(t *testing.T) {
+	backend := &fakeBackend{}
+	network := &fakeNetwork{}
+	manager := &Manager{
+		backend: backend,
+		adapterFactory: func() (winroute.NetworkAdapter,error) { return network,nil },
+		resolver: net.DefaultResolver,
+	}
+	if err := manager.Start(context.Background(), validConfig()); err != nil { t.Fatal(err) }
+	network.failRemove = true
+	if err := manager.Stop(context.Background()); err == nil { t.Fatal("expected cleanup failure") }
+	if backend.downCalls != 0 { t.Fatalf("backend stopped despite failed network cleanup: down=%d", backend.downCalls) }
+	if !manager.up { t.Fatal("manager should remain active while cleanup is pending") }
+	network.failRemove = false
+	if err := manager.Stop(context.Background()); err != nil { t.Fatal(err) }
+	if backend.downCalls != 1 { t.Fatalf("down calls=%d, want 1", backend.downCalls) }
+	if manager.up { t.Fatal("manager should be stopped after successful retry") }
 }
