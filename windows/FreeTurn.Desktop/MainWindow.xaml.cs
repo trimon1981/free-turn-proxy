@@ -13,7 +13,7 @@ public partial class MainWindow : Window
     private readonly ProfileStore _profileStore = new();
     private List<ConnectionProfile> _profiles = [];
     private string? _configPath;
-    private string? _clientConfigPath;
+    private string? _clientConfigJson;
     private string? _temporaryConfigPath;
     private Process? _tunnel;
     private bool _stopping;
@@ -179,7 +179,7 @@ public partial class MainWindow : Window
             _profileStore.Delete(profile.Id);
             if (_temporaryConfigPath is not null) TryDeleteTemporaryConfig();
             _configPath = null;
-            _clientConfigPath = null;
+            _clientConfigJson = null;
             ReloadProfiles();
             ProfileName.Text = "Конфигурация не выбрана";
             ConfigValue.Text = "Не выбрана";
@@ -203,7 +203,7 @@ public partial class MainWindow : Window
             return;
         }
         TryDeleteTemporaryConfig();
-        _clientConfigPath = null;
+        _clientConfigJson = null;
         _configPath = dialog.FileName;
         UpdateConnectAvailability();
         ProfileName.Text = Path.GetFileName(_configPath);
@@ -250,7 +250,7 @@ public partial class MainWindow : Window
     private void Connect_Click(object sender, RoutedEventArgs e)
     {
         if (_tunnel is { HasExited: false }) return;
-        var clientProfile = _clientConfigPath is not null && File.Exists(_clientConfigPath);
+        var clientProfile = _clientConfigJson is not null && File.Exists(_clientConfigJson);
         var standaloneConfig = _configPath is not null && File.Exists(_configPath);
         if (!clientProfile && !standaloneConfig)
         {
@@ -274,8 +274,8 @@ public partial class MainWindow : Window
                 CreateNoWindow = true,
                 WorkingDirectory = AppContext.BaseDirectory
             };
-            psi.ArgumentList.Add(clientProfile ? "-client-json" : "-config");
-            psi.ArgumentList.Add(clientProfile ? _clientConfigPath! : _configPath!);
+            if (clientProfile) psi.ArgumentList.Add("-client-json-stdin");
+            else { psi.ArgumentList.Add("-config"); psi.ArgumentList.Add(_configPath!); }
             var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
             process.OutputDataReceived += (_, args) =>
             {
@@ -355,6 +355,12 @@ public partial class MainWindow : Window
                 return;
             }
             _tunnel = process;
+            if (clientProfile)
+            {
+                var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(_clientConfigJson!)).TrimEnd('=');
+                process.StandardInput.WriteLine("client-json " + encoded);
+                process.StandardInput.Flush();
+            }
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             StateText.Text = "Запускается…";
@@ -437,14 +443,8 @@ public partial class MainWindow : Window
 
     private void ActivateTurnProfile(ConnectionProfile profile)
     {
-        if (_temporaryConfigPath is not null) TryDeleteTemporaryConfig();
-        var directory = Path.Combine(Path.GetTempPath(), "FreeTurn", "profiles");
-        Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, $"client-{Guid.NewGuid():N}.json");
-        File.WriteAllText(path, profile.ConfigJson);
-        _temporaryConfigPath = path;
+        _clientConfigJson = profile.ConfigJson;
         _configPath = null;
-        _clientConfigPath = path;
         UpdateConnectAvailability();
     }
 
@@ -453,8 +453,6 @@ public partial class MainWindow : Window
         if (_temporaryConfigPath is null) return;
         try { if (File.Exists(_temporaryConfigPath)) File.Delete(_temporaryConfigPath); }
         catch (Exception ex) { Log($"Не удалось удалить временный файл конфигурации: {ex.Message}"); }
-        if (string.Equals(_clientConfigPath, _temporaryConfigPath, StringComparison.OrdinalIgnoreCase))
-            _clientConfigPath = null;
         _temporaryConfigPath = null;
     }
 
@@ -470,7 +468,7 @@ public partial class MainWindow : Window
 
     private void UpdateConnectAvailability()
     {
-        var hasClientProfile = _clientConfigPath is not null && File.Exists(_clientConfigPath);
+        var hasClientProfile = _clientConfigJson is not null;
         var hasStandaloneConfig = _configPath is not null && File.Exists(_configPath);
         ConnectButton.IsEnabled = (hasClientProfile || hasStandaloneConfig)
             && !(_tunnel is { HasExited: false });
