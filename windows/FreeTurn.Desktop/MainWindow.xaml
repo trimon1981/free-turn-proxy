@@ -20,6 +20,16 @@
           <TextBlock x:Name="ProfileName" Text="Конфигурация не выбрана" TextWrapping="Wrap" Margin="0,0,0,12"/>
           <Button Content="Открыть конфигурацию" Click="ChooseConfig_Click"/>
           <Button Content="Проверить Windows" Click="Check_Click" Margin="0,8,0,0"/>
+          <Separator Background="#383A46" Margin="0,18,0,14"/>
+          <TextBlock Text="ИМПОРТ FREETURN" Foreground="#9295A5" FontSize="11" Margin="0,0,0,8"/>
+          <TextBox x:Name="ShareLinkBox" Height="66" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8" ToolTip="Вставьте freeturn:// ссылку"/>
+          <Button Content="Импортировать ссылку" Click="ImportLink_Click"/>
+          <TextBlock Text="СОХРАНЁННЫЕ ПРОФИЛИ" Foreground="#9295A5" FontSize="11" Margin="0,18,0,8"/>
+          <ListBox x:Name="ProfilesList" DisplayMemberPath="Name" Height="120" Background="#171923" BorderBrush="#383A46" Foreground="#F2F2F5" SelectionChanged="ProfilesList_SelectionChanged"/>
+          <UniformGrid Columns="2" Margin="0,8,0,0">
+            <Button Content="Выбрать" Click="UseProfile_Click" Margin="0,0,4,0"/>
+            <Button Content="Удалить" Click="DeleteProfile_Click" Margin="4,0,0,0"/>
+          </UniformGrid>
         </StackPanel>
         <TextBlock DockPanel.Dock="Bottom" Text="Экспериментальная версия · Wintun" Foreground="#777B8B" FontSize="10" TextWrapping="Wrap" Margin="0,16,0,0"/>
       </DockPanel>
