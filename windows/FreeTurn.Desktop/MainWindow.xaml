@@ -24,6 +24,10 @@
           <TextBlock Text="ИМПОРТ FREETURN" Foreground="#9295A5" FontSize="11" Margin="0,0,0,8"/>
           <TextBox x:Name="ShareLinkBox" Height="66" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8" ToolTip="Вставьте freeturn:// ссылку"/>
           <Button Content="Импортировать ссылку" Click="ImportLink_Click"/>
+          <TextBlock Text="АВТОРИЗАЦИЯ VK" Foreground="#9295A5" FontSize="11" Margin="0,14,0,6"/>
+          <PasswordBox x:Name="VkCookiesBox" Height="30" Margin="0,0,0,6" ToolTip="Вставьте Cookie из своей авторизованной сессии VK"/>
+          <TextBox x:Name="VkUserAgentBox" Height="30" Margin="0,0,0,6" ToolTip="User-Agent браузера (необязательно)" />
+          <Button x:Name="VkSessionButton" Content="Передать сессию VK" Click="VkSession_Click" IsEnabled="False"/>
           <TextBlock Text="СОХРАНЁННЫЕ ПРОФИЛИ" Foreground="#9295A5" FontSize="11" Margin="0,18,0,8"/>
           <ListBox x:Name="ProfilesList" DisplayMemberPath="Name" Height="120" Background="#171923" BorderBrush="#383A46" Foreground="#F2F2F5" SelectionChanged="ProfilesList_SelectionChanged"/>
           <UniformGrid Columns="2" Margin="0,8,0,0">
