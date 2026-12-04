@@ -38,6 +38,16 @@ func main() {
 	defer stopSignals()
 	if err := manager.Start(runCtx, cfg); err != nil {
 		fmt.Fprintf(os.Stderr, "start tunnel: %v\n", err)
+		// A failed Start can still have a partially-applied network transaction.
+		// Retry cleanup rather than exiting while routes may point at Wintun.
+		for {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			cleanupErr := manager.Stop(cleanupCtx)
+			cancel()
+			if cleanupErr == nil { break }
+			fmt.Fprintf(os.Stderr, "network rollback still pending; retrying: %v\n", cleanupErr)
+			time.Sleep(3 * time.Second)
+		}
 		os.Exit(1)
 	}
 	fmt.Println("FreeTurn Windows tunnel is running. Press Ctrl+C to disconnect.")
