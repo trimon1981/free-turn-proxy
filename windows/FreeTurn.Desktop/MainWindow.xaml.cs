@@ -14,8 +14,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Log("FreeTurn Windows desktop shell запущен.");
-        Log("Выберите wg-quick конфигурацию для экспериментального Wintun-туннеля.");
+        Log("FreeTurn Windows desktop shell запущен с правами администратора.");
+        Log("Выберите конфигурацию WireGuard / AmneziaWG для экспериментального Wintun-туннеля.");
     }
 
     private string TunnelExe => Path.Combine(AppContext.BaseDirectory, "free-turn-proxy-windows-tunnel-amd64.exe");
@@ -89,52 +89,94 @@ public partial class MainWindow : Window
         {
             var psi = new ProcessStartInfo(TunnelExe)
             {
-                UseShellExecute = true,
-                Verb = "runas",
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
                 WorkingDirectory = AppContext.BaseDirectory
             };
             psi.ArgumentList.Add("-config");
             psi.ArgumentList.Add(_configPath);
-            _tunnel = Process.Start(psi);
-            if (_tunnel is null) { Log("Запуск туннеля отменён или не удался."); return; }
-            _tunnel.EnableRaisingEvents = true;
-            _tunnel.Exited += (_, _) => Dispatcher.Invoke(() =>
+            var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            process.OutputDataReceived += (_, args) =>
             {
-                if (_stopping) return;
+                if (args.Data is null) return;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    Log(args.Data);
+                    if (args.Data == "STATUS:CONNECTED")
+                    {
+                        StateText.Text = "Подключено";
+                        StatusValue.Text = "Активно";
+                    }
+                    else if (args.Data == "STATUS:STOPPING")
+                    {
+                        StateText.Text = "Отключение…";
+                        StatusValue.Text = "Отключение";
+                    }
+                    else if (args.Data == "STATUS:DISCONNECTED")
+                    {
+                        SetDisconnected();
+                    }
+                });
+            };
+            process.ErrorDataReceived += (_, args) =>
+            {
+                if (args.Data is not null) Dispatcher.BeginInvoke(() => Log("ОШИБКА: " + args.Data));
+            };
+            process.Exited += (_, _) => Dispatcher.BeginInvoke(() =>
+            {
+                var exitCode = process.ExitCode;
                 SetDisconnected();
-                Log($"Процесс туннеля завершился (код {_tunnel?.ExitCode}).");
+                Log($"Процесс туннеля завершился (код {exitCode}).");
+                _stopping = false;
             });
+
+            if (!process.Start())
+            {
+                Log("Не удалось запустить туннель.");
+                return;
+            }
+            _tunnel = process;
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
             StateText.Text = "Запускается…";
             StatusValue.Text = "Запуск";
             ConnectButton.IsEnabled = false;
             DisconnectButton.IsEnabled = true;
-            Log("Запрошен запуск с правами администратора. Подключение считается активным только после подтверждения в журнале ядра.");
-        }
-        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
-        {
-            Log("Запрос прав администратора отменён.");
+            Log("Туннель запущен. Ожидание подтверждения от ядра…");
         }
         catch (Exception ex) { Log($"Ошибка запуска: {ex.Message}"); SetDisconnected(); }
     }
 
-    private void Disconnect_Click(object sender, RoutedEventArgs e)
+    private async void Disconnect_Click(object sender, RoutedEventArgs e)
     {
         if (_tunnel is null || _tunnel.HasExited) { SetDisconnected(); return; }
+        if (_stopping) return;
         _stopping = true;
+        StateText.Text = "Отключение…";
+        StatusValue.Text = "Отключение";
+        DisconnectButton.IsEnabled = false;
         try
         {
-            // Ctrl+C is delivered to console processes via CloseMainWindow only if a console
-            // window exists. Kill is deliberately avoided: the tunnel must run its rollback.
-            _tunnel.CloseMainWindow();
-            Log("Отправлен запрос на штатное закрытие. Не завершайте процесс принудительно.");
-            _ = Task.Run(async () =>
-            {
-                try { await _tunnel.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
-                catch { }
-                Dispatcher.Invoke(() => { SetDisconnected(); _stopping = false; });
-            });
+            await _tunnel.StandardInput.WriteLineAsync("stop");
+            await _tunnel.StandardInput.FlushAsync();
+            Log("Команда штатного отключения отправлена ядру. Ожидается очистка маршрутов и DNS.");
+            await _tunnel.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(90));
         }
-        catch (Exception ex) { Log($"Не удалось запросить отключение: {ex.Message}"); _stopping = false; }
+        catch (TimeoutException)
+        {
+            Log("Отключение занимает больше 90 секунд. Ядро продолжает повторять очистку сети; процесс не будет завершён принудительно.");
+            DisconnectButton.IsEnabled = true;
+            _stopping = false;
+        }
+        catch (Exception ex)
+        {
+            Log($"Ошибка запроса отключения: {ex.Message}");
+            DisconnectButton.IsEnabled = true;
+            _stopping = false;
+        }
     }
 
     private void SetDisconnected()
@@ -154,7 +196,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         if (_tunnel is { HasExited: false })
-            Log("Приложение закрывается при работающем туннеле. Отключите VPN штатно перед выходом.");
+            Log("Туннель ещё работает. Не завершайте приложение через диспетчер задач; сначала отключите VPN.");
         base.OnClosed(e);
     }
 }
