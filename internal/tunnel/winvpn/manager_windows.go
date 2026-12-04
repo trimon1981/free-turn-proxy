@@ -150,6 +150,11 @@ func (m *Manager) RefreshPhysicalInterfaces(ctx context.Context) (bool, error) {
     if err != nil { return false, err }
     changed := v4 != m.physicalV4 || v6 != m.physicalV6
     if changed {
+        if repinner, ok := m.adapter.(interface { RefreshOwnedEndpointRoutes(context.Context) error }); ok {
+            if err := repinner.RefreshOwnedEndpointRoutes(ctx); err != nil {
+                return false, fmt.Errorf("winvpn: refresh endpoint routes after uplink change: %w", err)
+            }
+        }
         netctl.SetPhysicalInterfaceIndices(v4, v6)
         m.physicalV4, m.physicalV6 = v4, v6
     }
