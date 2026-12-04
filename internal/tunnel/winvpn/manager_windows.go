@@ -29,6 +29,8 @@ type Manager struct {
 	adapterFactory func() (winroute.NetworkAdapter, error)
 	resolver winroute.Resolver
 	applied *winroute.Applied
+	plan winroute.Plan
+	adapter winroute.NetworkAdapter
 	up bool
 }
 
@@ -109,8 +111,27 @@ func (m *Manager) Start(ctx context.Context, cfg *tunnel.Config) error {
 		return fmt.Errorf("winvpn: apply network plan: %w", err)
 	}
 	m.applied = applied
+	m.plan = plan
+	m.adapter = adapter
 	m.up = true
 	return nil
+}
+
+// CheckHealth verifies that the active Windows interface still has the
+// addresses, routes, DNS and MTU installed by Start. It never changes host state.
+func (m *Manager) CheckHealth(ctx context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.up || m.adapter == nil {
+		return fmt.Errorf("winvpn: tunnel is not active")
+	}
+	verifier, ok := m.adapter.(interface {
+		VerifyPlan(context.Context, winroute.Plan) error
+	})
+	if !ok {
+		return fmt.Errorf("winvpn: network adapter does not support health verification")
+	}
+	return verifier.VerifyPlan(ctx, m.plan)
 }
 
 // Stop restores host DNS/routes/addresses before shutting down the AWG device.
@@ -128,6 +149,8 @@ func (m *Manager) Stop(ctx context.Context) error {
 			return fmt.Errorf("winvpn: network cleanup incomplete; AWG remains up: %w", networkErr)
 		}
 		m.applied = nil
+		m.adapter = nil
+		m.plan = winroute.Plan{}
 	}
 	netctl.SetPhysicalInterfaceIndices(0, 0)
 	backendErr := m.backend.Down()
