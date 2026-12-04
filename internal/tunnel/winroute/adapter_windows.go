@@ -126,7 +126,7 @@ func (w *WindowsAdapter) AddEndpointRoute(ctx context.Context, prefix netip.Pref
 	if err := json.Unmarshal(out, &route); err != nil || route.InterfaceIndex <= 0 || route.NextHop == "" {
 		return fmt.Errorf("winroute: cannot find physical route to peer endpoint %s", ip)
 	}
-	script = fmt.Sprintf("New-NetRoute -DestinationPrefix %s -InterfaceIndex %d -NextHop %s -PolicyStore ActiveStore | Out-Null", psQuote(prefix.String()), route.InterfaceIndex, psQuote(route.NextHop))
+	script = fmt.Sprintf("$existing=Get-NetRoute -DestinationPrefix %s -PolicyStore ActiveStore -ErrorAction SilentlyContinue; if ($existing) { throw 'Refusing to replace an existing active endpoint route' }; New-NetRoute -DestinationPrefix %s -InterfaceIndex %d -NextHop %s -PolicyStore ActiveStore | Out-Null", psQuote(prefix.String()), psQuote(prefix.String()), route.InterfaceIndex, psQuote(route.NextHop))
 	if _, err := w.command(ctx, script); err != nil { return err }
 	w.mu.Lock(); w.endpointRoutes[prefix] = route; w.mu.Unlock()
 	return nil
@@ -144,7 +144,7 @@ func (w *WindowsAdapter) AddTunnelRoute(ctx context.Context, prefix netip.Prefix
 	if !prefix.IsValid() { return fmt.Errorf("winroute: invalid tunnel route") }
 	index, err := w.interfaceIndex(ctx, prefix.Addr()); if err != nil { return err }
 	nextHop := "0.0.0.0"; if prefix.Addr().Is6() { nextHop = "::" }
-	script := fmt.Sprintf("New-NetRoute -DestinationPrefix %s -InterfaceIndex %d -NextHop %s -PolicyStore ActiveStore | Out-Null", psQuote(prefix.String()), index, psQuote(nextHop))
+	script := fmt.Sprintf("$existing=Get-NetRoute -DestinationPrefix %s -PolicyStore ActiveStore -ErrorAction SilentlyContinue; if ($existing) { throw 'Refusing to replace an existing active tunnel route' }; New-NetRoute -DestinationPrefix %s -InterfaceIndex %d -NextHop %s -PolicyStore ActiveStore | Out-Null", psQuote(prefix.String()), psQuote(prefix.String()), index, psQuote(nextHop))
 	if _, err := w.command(ctx, script); err != nil { return err }
 	w.mu.Lock(); w.tunnelRoutes[prefix] = index; w.mu.Unlock()
 	return nil
