@@ -25,6 +25,7 @@ import (
 func main() {
 	configPath := flag.String("config", "", "path to WireGuard/AmneziaWG configuration file")
 	clientConfigPath := flag.String("validate-client-json", "", "validate a FreeTurn client JSON profile and exit")
+	validateClientStdin := flag.Bool("validate-client-json-stdin", false, "validate a base64-encoded FreeTurn profile from stdin")
 	runClientConfigPath := flag.String("client-json", "", "run a FreeTurn TURN profile through the native Windows Wintun lifecycle")
 	clientConfigStdin := flag.Bool("client-json-stdin", false, "read a base64-encoded FreeTurn profile from stdin before accepting commands")
 	checkOnly := flag.Bool("check", false, "run read-only Windows prerequisite diagnostics and exit")
@@ -45,22 +46,23 @@ func main() {
 		runFreeTurnClientRaw(raw)
 		return
 	}
+	if *validateClientStdin {
+		line, err := readStdinLine()
+		if err != nil { fmt.Fprintf(os.Stderr, "read client config: %v\n", err); os.Exit(1) }
+		const prefix = "client-json "
+		encoded := strings.TrimPrefix(strings.TrimSpace(line), prefix)
+		raw, err := base64.RawStdEncoding.DecodeString(encoded)
+		if err != nil { fmt.Fprintf(os.Stderr, "decode client config: %v\n", err); os.Exit(1) }
+		validateClientConfig(raw)
+		return
+	}
 	if *clientConfigPath != "" {
 		raw, err := os.ReadFile(*clientConfigPath)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "read client config: %v\n", err)
 			os.Exit(1)
 		}
-		cfg, err := config.ParseClientJSON(raw, "")
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "invalid client config: %v\n", err)
-			os.Exit(1)
-		}
-		if cfg.ClientID == "" {
-			fmt.Fprintln(os.Stderr, "invalid client config: clientId is required")
-			os.Exit(1)
-		}
-		fmt.Println("CLIENT_CONFIG_VALID")
+		validateClientConfig(raw)
 		return
 	}
 	if *checkOnly {
@@ -161,6 +163,13 @@ func (desktopEventSink) OnLog(level, msg string, _ int64) {
 }
 func (desktopEventSink) OnVKAuthRequired() { fmt.Println("STATUS:VK_AUTH_REQUIRED") }
 func (desktopEventSink) OnVKCookiesUpdated(string) {}
+
+func validateClientConfig(raw []byte) {
+	cfg, err := config.ParseClientJSON(raw, "")
+	if err != nil { fmt.Fprintf(os.Stderr, "invalid client config: %v\n", err); os.Exit(1) }
+	if cfg.ClientID == "" { fmt.Fprintln(os.Stderr, "invalid client config: clientId is required"); os.Exit(1) }
+	fmt.Println("CLIENT_CONFIG_VALID")
+}
 
 func readStdinLine() (string, error) {
 	var line strings.Builder
