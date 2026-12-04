@@ -101,28 +101,16 @@ public partial class MainWindow : Window
             Log("Выберите профиль из списка.");
             return;
         }
-        try
-        {
-            using var doc = JsonDocument.Parse(profile.ConfigJson);
-            if (!doc.RootElement.TryGetProperty("tunnel", out var tunnel) ||
-                !tunnel.TryGetProperty("config", out var config) ||
-                string.IsNullOrWhiteSpace(config.GetString()))
-            {
-                _configPath = null;
-                Log("Профиль сохранён. В нём нет WG/AWG-конфигурации: подключение через полный TURN-сеанс пока не реализовано в Windows-клиенте.");
-                return;
-            }
 
-            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FreeTurn", "runtime");
-            Directory.CreateDirectory(directory);
-            _temporaryConfigPath = Path.Combine(directory, $"profile-{Guid.NewGuid():N}.conf");
-            File.WriteAllText(_temporaryConfigPath, config.GetString()!);
-            _configPath = _temporaryConfigPath;
-            ProfileName.Text = profile.Name;
-            ConfigValue.Text = "Импортированный WG/AWG профиль";
-            Log($"Выбран профиль «{profile.Name}». Сейчас доступен только прямой WG/AWG-туннель; TURN-маршрутизация Android пока не подключена.");
-        }
-        catch (Exception ex) { Log($"Не удалось подготовить профиль: {ex.Message}"); }
+        // A share-link WG payload is the inner device tunnel transported by
+        // the FreeTurn TURN session. Launching it as a standalone WG tunnel
+        // would bypass TURN and change the meaning of the imported profile.
+        _configPath = null;
+        if (_temporaryConfigPath is not null) TryDeleteTemporaryConfig();
+        ProfileName.Text = profile.Name;
+        ConfigValue.Text = "Профиль FreeTurn (TURN)";
+        Log($"Выбран профиль «{profile.Name}».");
+        Log("Профиль распознан как FreeTurn/TURN. Запуск из Windows GUI будет включён после интеграции mobile.StartTunnel с Wintun и защищённой маршрутизации; прямой WG-запуск здесь намеренно не используется.");
     }
 
     private void ExportBackup_Click(object sender, RoutedEventArgs e)
