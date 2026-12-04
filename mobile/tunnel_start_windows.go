@@ -14,6 +14,11 @@ import (
 // already wired to the TURN packet pipe. The manager owns its cleanup lifecycle.
 func startPlatformTunnel(parts *tunnelParts, cfg *tunnel.Config, _ int) error {
 	manager := winvpn.NewWithBackend(parts.backend)
+	parts.platformHealth = func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return manager.CheckHealth(ctx)
+	}
 	parts.platformStop = func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
