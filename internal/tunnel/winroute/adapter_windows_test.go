@@ -115,3 +115,25 @@ func TestWindowsAdapterAddsAndRemovesTunnelRoute(t *testing.T) {
 		t.Fatalf("unexpected tunnel route removal: %s", scripts[2])
 	}
 }
+
+func TestWindowsAdapterSetsMixedFamilyDNSInOneSupportedCommand(t *testing.T) {
+	var scripts []string
+	adapter, err := NewWindowsAdapter("FreeTurn")
+	if err != nil { t.Fatal(err) }
+	adapter.run = func(_ context.Context, script string) ([]byte, error) {
+		scripts = append(scripts, script)
+		if len(scripts) == 1 { return []byte("[]"), nil }
+		return []byte{}, nil
+	}
+	servers := []netip.Addr{
+		netip.MustParseAddr("1.1.1.1"),
+		netip.MustParseAddr("2606:4700:4700::1111"),
+	}
+	if err := adapter.SetDNS(context.Background(), servers); err != nil { t.Fatal(err) }
+	if len(scripts) != 2 { t.Fatalf("got %d commands, want snapshot + update", len(scripts)) }
+	cmd := scripts[1]
+	if !strings.Contains(cmd, "'1.1.1.1'") || !strings.Contains(cmd, "'2606:4700:4700::1111'") {
+		t.Fatalf("mixed DNS servers missing from command: %s", cmd)
+	}
+	if strings.Contains(cmd, "-AddressFamily") { t.Fatalf("unsupported AddressFamily parameter present: %s", cmd) }
+}
