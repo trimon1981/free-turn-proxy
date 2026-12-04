@@ -230,7 +230,11 @@ func LoadSessionFile(path string) (SessionData, error) {
 // LoadSession ищет первую валидную сессию по списку путей statedir.
 func LoadSession(paths []string) (SessionData, bool) {
 	for _, b := range statedir.ReadEach(paths) {
-		if s, err := ParseSessionInput(string(b)); err == nil {
+		plain, err := unprotectSessionData(b)
+		if err != nil {
+			continue
+		}
+		if s, err := ParseSessionInput(string(plain)); err == nil {
 			return s, true
 		}
 	}
@@ -246,7 +250,11 @@ func SaveSession(paths []string, s SessionData) bool {
 	if err != nil {
 		return false
 	}
-	return statedir.WriteFirst(paths, b)
+	protected, err := protectSessionData(b)
+	if err != nil {
+		return false
+	}
+	return statedir.WriteFirst(paths, protected)
 }
 
 // ClearSession удаляет файлы сессии по всем путям.
