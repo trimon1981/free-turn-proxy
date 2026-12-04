@@ -14,6 +14,18 @@ go build -o free-turn-proxy-windows-tunnel.exe ./cmd/windows-tunnel
 The Windows CI workflow builds this executable as
 `free-turn-proxy-windows-tunnel-amd64.exe`.
 
+## Read-only diagnostics
+
+Before connecting, run a non-mutating prerequisite check from an elevated PowerShell:
+
+```powershell
+.\\free-turn-proxy-windows-tunnel.exe -check
+```
+
+It reports administrator status, availability of required NetTCPIP cmdlets, and
+whether the `FreeTurn` adapter already exists. The adapter may be absent before
+the first tunnel start; that alone is not a failure.
+
 ## Run
 
 1. Install the Wintun driver from a trusted official distribution.
