@@ -30,8 +30,8 @@ func TestWindowsAdapterUsesExpectedAliasAndDNSFamilies(t *testing.T) {
 	if len(scripts) != 2 { t.Fatalf("got %d scripts, want snapshot + update", len(scripts)) }
 	script := scripts[1]
 	if !strings.Contains(script, "'Free''Turn'") ||
-		!strings.Contains(script, "-AddressFamily IPv4 -ResetServerAddresses") ||
-		!strings.Contains(script, "-AddressFamily IPv6 -ResetServerAddresses") {
+		!strings.Contains(script, "-ResetServerAddresses") ||
+		strings.Contains(script, "-AddressFamily") {
 		t.Fatalf("unexpected DNS reset command: %s", script)
 	}
 }
@@ -58,7 +58,8 @@ func TestWindowsAdapterRollsBackDNSWhenUpdateFails(t *testing.T) {
 	}
 	if calls != 3 { t.Fatalf("got %d PowerShell calls, want snapshot, failed update, rollback", calls) }
 	rollback := scripts[2]
-	if !strings.Contains(rollback, "'9.9.9.9'") || !strings.Contains(rollback, "'2620:fe::fe'") {
+	if !strings.Contains(rollback, "'9.9.9.9'") || !strings.Contains(rollback, "'2620:fe::fe'") ||
+		strings.Contains(rollback, "-AddressFamily") {
 		t.Fatalf("rollback did not restore both DNS families: %s", rollback)
 	}
 }
