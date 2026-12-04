@@ -303,6 +303,11 @@ public partial class MainWindow : Window
                     }
                     else if (args.Data == "NETWORK:HEALTHY")
                     {
+                        if (StateText.Text == "Обнаружено изменение сети")
+                        {
+                            StateText.Text = "Подключено";
+                            StatusValue.Text = "Активно";
+                        }
                         Log("Проверка сети: Wintun, MTU, DNS, адреса и маршруты соответствуют плану.");
                     }
                     else if (args.Data.StartsWith("NETWORK:DRIFT", StringComparison.Ordinal))
