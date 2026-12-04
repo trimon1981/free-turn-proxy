@@ -167,12 +167,12 @@ func runFreeTurnClient(path string) {
 	mobile.SetStateDir(stateDir)
 	mobile.SetLogBuffer(true)
 	mobile.SetEventSink(desktopEventSink{})
+	fmt.Println("STATUS:STARTING")
 	if err := mobile.StartTunnel(string(raw), -1); err != nil {
 		mobile.SetEventSink(nil)
 		fmt.Fprintf(os.Stderr, "start FreeTurn TURN tunnel: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Println("STATUS:STARTING")
 
 	runCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
