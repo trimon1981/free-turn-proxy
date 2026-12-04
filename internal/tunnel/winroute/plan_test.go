@@ -29,8 +29,8 @@ func TestBuildSplitsDefaultRoutesAndPinsPeerEndpoint(t *testing.T) {
 		netip.MustParsePrefix("0.0.0.0/1"),
 		netip.MustParsePrefix("10.0.0.0/8"),
 		netip.MustParsePrefix("128.0.0.0/1"),
-		netip.MustParsePrefix("::/1"),
 		netip.MustParsePrefix("8000::/1"),
+		netip.MustParsePrefix("::/1"),
 	}
 	if !reflect.DeepEqual(got.TunnelRoutes, wantTunnel) {
 		t.Fatalf("TunnelRoutes = %v, want %v", got.TunnelRoutes, wantTunnel)
