@@ -80,7 +80,11 @@ func (m *Manager) Start(ctx context.Context, cfg *tunnel.Config) error {
 			return fmt.Errorf("winvpn: discover physical interfaces: %w", routeErr)
 		}
 		if v4 == 0 && v6 == 0 {
-			_ = m.backend.Down()
+			downErr := m.backend.Down()
+			if downErr != nil {
+				m.up = true
+				return fmt.Errorf("winvpn: no physical default-route interface was found (AWG cleanup pending; call Stop to retry: %v)", downErr)
+			}
 			return fmt.Errorf("winvpn: no physical default-route interface was found")
 		}
 		netctl.SetPhysicalInterfaceIndices(v4, v6)
