@@ -93,10 +93,12 @@ func Apply(ctx context.Context, adapter NetworkAdapter, plan Plan) (*Applied, er
 		state.routes = append(state.routes, p)
 	}
 	if len(plan.DNS) > 0 {
+		// Mark DNS as potentially changed before the call: an adapter may have
+		// applied IPv4 but failed while applying IPv6. Close must restore snapshot.
+		state.dnsSet = true
 		if err := adapter.SetDNS(ctx, append([]netip.Addr(nil), plan.DNS...)); err != nil {
 			return fail(fmt.Errorf("winroute: set DNS: %w", err))
 		}
-		state.dnsSet = true
 	}
 	return state, nil
 }
