@@ -10,6 +10,7 @@ import (
 // method atomic and must not silently replace routes owned by another app.
 type NetworkAdapter interface {
 	CurrentDNS(context.Context) ([]netip.Addr, error)
+	CurrentMTU(context.Context) (int, error)
 	SetMTU(context.Context, int) error
 	AddAddress(context.Context, netip.Prefix) error
 	RemoveAddress(context.Context, netip.Prefix) error
@@ -45,7 +46,11 @@ func Apply(ctx context.Context, adapter NetworkAdapter, plan Plan) (*Applied, er
 	if err != nil {
 		return nil, fmt.Errorf("winroute: snapshot DNS: %w", err)
 	}
-	state := &Applied{adapter: adapter, dns: append([]netip.Addr(nil), previousDNS...)}
+	previousMTU, err := adapter.CurrentMTU(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("winroute: snapshot MTU: %w", err)
+	}
+	state := &Applied{adapter: adapter, dns: append([]netip.Addr(nil), previousDNS...), mtu: previousMTU}
 
 	fail := func(cause error) (*Applied, error) {
 		if rollbackErr := state.Close(ctx); rollbackErr != nil {
@@ -121,9 +126,10 @@ func (s *Applied) Close(ctx context.Context) error {
 		record(s.adapter.RemoveAddress(ctx, s.addresses[i]))
 	}
 	s.addresses = nil
-	// MTU restoration requires the adapter to snapshot the original value.
-	// It is intentionally not reset here until that snapshot contract exists.
-	s.mtuSet = false
+	if s.mtuSet {
+		record(s.adapter.SetMTU(ctx, s.mtu))
+		s.mtuSet = false
+	}
 	s.adapter = nil
 	return firstErr
 }
