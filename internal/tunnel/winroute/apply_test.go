@@ -71,7 +71,7 @@ func TestApplyAndCloseAreTransactional(t *testing.T) {
 		"snapshot-dns", "snapshot-mtu", "mtu:1380",
 		"address+:10.64.0.2/24", "endpoint+:203.0.113.8/32",
 		"route+:0.0.0.0/1", "dns:1.1.1.1",
-		"dns:9.9.9.9", "route-:0.0.0.0/1",
+		"snapshot-dns", "dns:9.9.9.9", "route-:0.0.0.0/1",
 		"endpoint-:203.0.113.8/32", "address-:10.64.0.2/24", "mtu:1500",
 	}
 	if !reflect.DeepEqual(a.events, want) { t.Fatalf("events=%v, want %v", a.events, want) }
