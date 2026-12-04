@@ -23,9 +23,11 @@ func SetControl(fn ControlFunc) {
 // Apply вызывается из net.Dialer и net.ListenConfig для защиты создаваемых сокетов.
 func Apply(network, address string, c syscall.RawConn) error {
 	if fn := control.Load(); fn != nil {
-		return (*fn)(network, address, c)
+		if err := (*fn)(network, address, c); err != nil {
+			return err
+		}
 	}
-	return nil
+	return applyPhysicalInterface(network, address, c)
 }
 
 // NoMPTCP возвращает копию ListenConfig с выключенным MPTCP (защита от CVE-2026-98432).
