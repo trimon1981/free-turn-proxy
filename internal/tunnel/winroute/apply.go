@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"slices"
 )
 
 // NetworkAdapter is the privileged OS boundary. Implementations must make each
@@ -26,6 +27,7 @@ type NetworkAdapter interface {
 type Applied struct {
 	adapter NetworkAdapter
 	dns     []netip.Addr
+	expectedDNS []netip.Addr
 	mtu     int
 	mtuSet  bool
 	addresses []netip.Prefix
@@ -77,7 +79,7 @@ func Apply(ctx context.Context, adapter NetworkAdapter, plan Plan) (*Applied, er
 	state := &Applied{adapter: adapter, dns: append([]netip.Addr(nil), previousDNS...), mtu: previousMTU}
 
 	fail := func(cause error) (*Applied, error) {
-		if rollbackErr := state.Close(ctx); rollbackErr != nil {
+		if rollbackErr := state.close(ctx, true); rollbackErr != nil {
 			// Return the still-live transaction so the caller can retry cleanup.
 			return state, fmt.Errorf("%w (rollback also failed: %v)", cause, rollbackErr)
 		}
@@ -110,6 +112,7 @@ func Apply(ctx context.Context, adapter NetworkAdapter, plan Plan) (*Applied, er
 		// Mark DNS as potentially changed before the call: an adapter may have
 		// applied IPv4 but failed while applying IPv6. Close must restore snapshot.
 		state.dnsSet = true
+		state.expectedDNS = append([]netip.Addr(nil), plan.DNS...)
 		if err := adapter.SetDNS(ctx, append([]netip.Addr(nil), plan.DNS...)); err != nil {
 			return fail(fmt.Errorf("winroute: set DNS: %w", err))
 		}
@@ -119,6 +122,12 @@ func Apply(ctx context.Context, adapter NetworkAdapter, plan Plan) (*Applied, er
 
 // Close restores DNS and removes only the resources created by this transaction.
 func (s *Applied) Close(ctx context.Context) error {
+	return s.close(ctx, false)
+}
+
+// close forceDNS is used only for rollback inside Apply. Normal shutdown
+// preserves DNS edits made externally after the tunnel was connected.
+func (s *Applied) close(ctx context.Context, forceDNS bool) error {
 	if s == nil || s.adapter == nil {
 		return nil
 	}
@@ -129,9 +138,22 @@ func (s *Applied) Close(ctx context.Context) error {
 		}
 	}
 	if s.dnsSet {
-		if err := s.adapter.SetDNS(ctx, append([]netip.Addr(nil), s.dns...)); err != nil {
-			record(err)
-		} else {
+		restore := forceDNS
+		if !restore {
+			current, err := s.adapter.CurrentDNS(ctx)
+			if err != nil {
+				record(fmt.Errorf("winroute: inspect DNS ownership before restore: %w", err))
+			} else {
+				restore = sameDNSSet(current, s.expectedDNS)
+			}
+		}
+		if restore {
+			if err := s.adapter.SetDNS(ctx, append([]netip.Addr(nil), s.dns...)); err != nil {
+				record(err)
+			} else {
+				s.dnsSet = false
+			}
+		} else if firstErr == nil {
 			s.dnsSet = false
 		}
 	}
@@ -159,4 +181,15 @@ func (s *Applied) Close(ctx context.Context) error {
 		s.adapter = nil
 	}
 	return firstErr
+}
+
+
+// sameDNSSet compares resolver addresses independent of Windows enumeration order.
+func sameDNSSet(a, b []netip.Addr) bool {
+	if len(a) != len(b) { return false }
+	aa := append([]netip.Addr(nil), a...)
+	bb := append([]netip.Addr(nil), b...)
+	slices.SortFunc(aa, func(x, y netip.Addr) int { return x.Compare(y) })
+	slices.SortFunc(bb, func(x, y netip.Addr) int { return x.Compare(y) })
+	return slices.Equal(aa, bb)
 }
