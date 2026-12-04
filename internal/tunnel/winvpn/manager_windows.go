@@ -71,6 +71,13 @@ func (m *Manager) Start(ctx context.Context, cfg *tunnel.Config) error {
 	}
 	applied, err := winroute.Apply(ctx, adapter, plan)
 	if err != nil {
+		if applied != nil {
+			// Network rollback was incomplete. Keep AWG alive and expose Stop as
+			// the retry path; tearing down Wintun could strand installed routes.
+			m.applied = applied
+			m.up = true
+			return fmt.Errorf("winvpn: apply network plan: %w (call Stop to retry cleanup)", err)
+		}
 		downErr := m.backend.Down()
 		if downErr != nil { return fmt.Errorf("winvpn: apply network plan: %w (AWG cleanup: %v)", err, downErr) }
 		return fmt.Errorf("winvpn: apply network plan: %w", err)
@@ -90,7 +97,11 @@ func (m *Manager) Stop(ctx context.Context) error {
 	var networkErr error
 	if m.applied != nil {
 		networkErr = m.applied.Close(ctx)
-		if networkErr == nil { m.applied = nil }
+		if networkErr != nil {
+			// Do not close Wintun while routes may still point at it.
+			return fmt.Errorf("winvpn: network cleanup incomplete; AWG remains up: %w", networkErr)
+		}
+		m.applied = nil
 	}
 	backendErr := m.backend.Down()
 	if networkErr == nil && backendErr == nil {
