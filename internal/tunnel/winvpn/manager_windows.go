@@ -32,6 +32,8 @@ type Manager struct {
 	plan winroute.Plan
 	adapter winroute.NetworkAdapter
 	up bool
+	physicalV4 uint32
+	physicalV6 uint32
 }
 
 // New creates a manager using the native AWG backend and FreeTurn Wintun alias.
@@ -95,6 +97,7 @@ func (m *Manager) Start(ctx context.Context, cfg *tunnel.Config) error {
 			return fmt.Errorf("winvpn: no physical default-route interface was found")
 		}
 		netctl.SetPhysicalInterfaceIndices(v4, v6)
+		m.physicalV4, m.physicalV6 = v4, v6
 	}
 	applied, err := winroute.Apply(ctx, adapter, plan)
 	if err != nil {
@@ -134,6 +137,25 @@ func (m *Manager) CheckHealth(ctx context.Context) error {
 	return verifier.VerifyPlan(ctx, m.plan)
 }
 
+// RefreshPhysicalInterfaces detects an uplink change and updates socket
+// protection to use the currently preferred physical interfaces. It does not
+// rewrite DNS, addresses, or routes; callers can then reconnect relay sessions.
+func (m *Manager) RefreshPhysicalInterfaces(ctx context.Context) (bool, error) {
+    m.mu.Lock()
+    defer m.mu.Unlock()
+    if !m.up || m.adapter == nil { return false, fmt.Errorf("winvpn: tunnel is not active") }
+    provider, ok := m.adapter.(interface { PhysicalInterfaceIndices(context.Context) (uint32, uint32, error) })
+    if !ok { return false, fmt.Errorf("winvpn: adapter does not expose physical interface discovery") }
+    v4, v6, err := provider.PhysicalInterfaceIndices(ctx)
+    if err != nil { return false, err }
+    changed := v4 != m.physicalV4 || v6 != m.physicalV6
+    if changed {
+        netctl.SetPhysicalInterfaceIndices(v4, v6)
+        m.physicalV4, m.physicalV6 = v4, v6
+    }
+    return changed, nil
+}
+
 // RepairRoutes restores only route entries still tracked as owned by the
 // active Windows adapter. DNS and interface settings are deliberately excluded.
 func (m *Manager) RepairRoutes(ctx context.Context) error {
@@ -167,6 +189,7 @@ func (m *Manager) Stop(ctx context.Context) error {
 		m.plan = winroute.Plan{}
 	}
 	netctl.SetPhysicalInterfaceIndices(0, 0)
+	m.physicalV4, m.physicalV6 = 0, 0
 	backendErr := m.backend.Down()
 	if networkErr == nil && backendErr == nil {
 		m.up = false
