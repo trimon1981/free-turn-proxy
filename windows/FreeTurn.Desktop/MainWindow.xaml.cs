@@ -301,6 +301,16 @@ public partial class MainWindow : Window
                         StateText.Text = "Ошибка подключения";
                         StatusValue.Text = "Ошибка";
                     }
+                    else if (args.Data == "NETWORK:HEALTHY")
+                    {
+                        Log("Проверка сети: Wintun, MTU, DNS, адреса и маршруты соответствуют плану.");
+                    }
+                    else if (args.Data.StartsWith("NETWORK:DRIFT", StringComparison.Ordinal))
+                    {
+                        StateText.Text = "Обнаружено изменение сети";
+                        StatusValue.Text = "Проверка сети";
+                        Log("ПРЕДУПРЕЖДЕНИЕ: " + args.Data);
+                    }
                     else if (args.Data == "STATUS:RECONNECT_REQUESTED")
                     {
                         StateText.Text = "Переподключение…";
