@@ -193,7 +193,7 @@ func (w *WindowsAdapter) setDNS(ctx context.Context, servers []netip.Addr) error
  // are installed, while the host's original default routes are still active.
  func (w *WindowsAdapter) PhysicalInterfaceIndices(ctx context.Context) (uint32, uint32, error) {
   query := func(prefix string) (uint32, error) {
-   script := fmt.Sprintf("(Get-NetRoute -DestinationPrefix %s -PolicyStore ActiveStore | Where-Object { $_.InterfaceAlias -ne %s } | Sort-Object RouteMetric,RouteMetric | Select-Object -First 1 -ExpandProperty InterfaceIndex) | ConvertTo-Json -Compress", psQuote(prefix), psQuote(w.Alias))
+   script := fmt.Sprintf("(Get-NetRoute -DestinationPrefix %s -PolicyStore ActiveStore | Where-Object { $_.InterfaceAlias -ne %s } | Sort-Object RouteMetric | Select-Object -First 1 -ExpandProperty InterfaceIndex) | ConvertTo-Json -Compress", psQuote(prefix), psQuote(w.Alias))
    out, err := w.command(ctx, script)
    if err != nil { return 0, err }
    trimmed := strings.TrimSpace(string(out))
