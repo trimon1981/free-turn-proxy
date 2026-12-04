@@ -99,7 +99,9 @@ func (w *WindowsAdapter) CurrentMTU(ctx context.Context) (int, error) {
 
 func (w *WindowsAdapter) SetMTU(ctx context.Context, mtu int) error {
 	if mtu < 576 || mtu > 65535 { return fmt.Errorf("winroute: invalid MTU %d", mtu) }
-	_, err := w.command(ctx, fmt.Sprintf("Set-NetIPInterface -InterfaceAlias %s -AddressFamily IPv4 -NlMtuBytes %d; Set-NetIPInterface -InterfaceAlias %s -AddressFamily IPv6 -NlMtuBytes %d", psQuote(w.Alias), mtu, psQuote(w.Alias), mtu))
+	alias := psQuote(w.Alias)
+	script := fmt.Sprintf("$v4=(Get-NetIPInterface -InterfaceAlias %s -AddressFamily IPv4 | Select-Object -First 1).NlMtuBytes; $v6=(Get-NetIPInterface -InterfaceAlias %s -AddressFamily IPv6 | Select-Object -First 1).NlMtuBytes; try { Set-NetIPInterface -InterfaceAlias %s -AddressFamily IPv4 -NlMtuBytes %d; Set-NetIPInterface -InterfaceAlias %s -AddressFamily IPv6 -NlMtuBytes %d } catch { if ($v4) { Set-NetIPInterface -InterfaceAlias %s -AddressFamily IPv4 -NlMtuBytes $v4 }; if ($v6) { Set-NetIPInterface -InterfaceAlias %s -AddressFamily IPv6 -NlMtuBytes $v6 }; throw }", alias, alias, alias, mtu, alias, mtu, alias, alias)
+	_, err := w.command(ctx, script)
 	return err
 }
 
