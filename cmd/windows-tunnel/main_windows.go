@@ -172,7 +172,7 @@ func runFreeTurnClient(path string) {
 		fmt.Fprintf(os.Stderr, "start FreeTurn TURN tunnel: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Println("STATUS:CONNECTED")
+	fmt.Println("STATUS:STARTING")
 
 	runCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
