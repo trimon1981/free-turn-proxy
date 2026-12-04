@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -363,12 +364,22 @@ public partial class MainWindow : Window
         LogBox.ScrollToEnd();
     }
 
-    protected override void OnClosed(EventArgs e)
+    protected override void OnClosing(CancelEventArgs e)
     {
         if (_tunnel is { HasExited: false })
-            Log("Туннель ещё работает. Не завершайте приложение через диспетчер задач; сначала отключите VPN.");
-        else
-            TryDeleteTemporaryConfig();
+        {
+            var choice = MessageBox.Show(this,
+                "VPN-туннель ещё активен. Сначала отключите его штатно, чтобы восстановить маршруты и DNS. Закрыть приложение сейчас нельзя.",
+                "FreeTurn — активное подключение", MessageBoxButton.OK, MessageBoxImage.Warning);
+            e.Cancel = true;
+            return;
+        }
+        base.OnClosing(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        TryDeleteTemporaryConfig();
         base.OnClosed(e);
     }
 }
