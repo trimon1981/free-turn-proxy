@@ -74,3 +74,29 @@ func TestBuildWithResolverPropagatesDNSFailure(t *testing.T) {
 		t.Fatal("expected resolver error")
 	}
 }
+
+func TestBuildWithResolverSkipsInvalidAddresses(t *testing.T) {
+	cfg := &tunnel.Config{Peers: []tunnel.Peer{{
+		Endpoint: "vpn.example.test:51820",
+		AllowedIPs: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")},
+	}}}
+	resolver := &fakeResolver{ips: []netip.Addr{
+		{},
+		netip.MustParseAddr("203.0.113.9"),
+	}}
+	plan, err := BuildWithResolver(context.Background(), cfg, resolver)
+	if err != nil { t.Fatal(err) }
+	if len(plan.EndpointRoutes) != 1 || plan.EndpointRoutes[0] != netip.MustParsePrefix("203.0.113.9/32") {
+		t.Fatalf("unexpected endpoint routes: %v", plan.EndpointRoutes)
+	}
+}
+
+func TestBuildWithResolverRejectsOnlyInvalidAddresses(t *testing.T) {
+	cfg := &tunnel.Config{Peers: []tunnel.Peer{{
+		Endpoint: "vpn.example.test:51820",
+		AllowedIPs: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")},
+	}}}
+	if _, err := BuildWithResolver(context.Background(), cfg, &fakeResolver{ips: []netip.Addr{{}}}); err == nil {
+		t.Fatal("expected invalid DNS answer error")
+	}
+}
