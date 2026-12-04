@@ -11,6 +11,7 @@ import (
 type fakeAdapter struct {
 	events []string
 	failAt string
+	currentDNS []netip.Addr
 }
 
 func (f *fakeAdapter) call(event string) error {
@@ -22,6 +23,7 @@ func (f *fakeAdapter) call(event string) error {
 }
 func (f *fakeAdapter) CurrentDNS(context.Context) ([]netip.Addr, error) {
 	if err := f.call("snapshot-dns"); err != nil { return nil, err }
+	if f.currentDNS != nil { return append([]netip.Addr(nil), f.currentDNS...), nil }
 	return []netip.Addr{netip.MustParseAddr("9.9.9.9")}, nil
 }
 func (f *fakeAdapter) CurrentMTU(context.Context) (int, error) {
@@ -38,7 +40,7 @@ func (f *fakeAdapter) RemoveTunnelRoute(_ context.Context, p netip.Prefix) error
 func (f *fakeAdapter) SetDNS(_ context.Context, ips []netip.Addr) error {
 	values := make([]string, len(ips))
 	for i := range ips { values[i] = ips[i].String() }
-	return f.call("dns:"+join(values))
+	if err := f.call("dns:"+join(values)); err != nil { return err }; f.currentDNS = append([]netip.Addr(nil), ips...); return nil
 }
 func itoa(v int) string {
 	if v == 0 { return "0" }
@@ -143,5 +145,33 @@ func TestApplyValidatesEntirePlanBeforeTouchingHost(t *testing.T) {
 			if _, err := Apply(context.Background(), a, tt.plan); err == nil { t.Fatal("expected validation error") }
 			if len(a.events) != 0 { t.Fatalf("host was queried or changed before validation: %v", a.events) }
 		})
+	}
+}
+
+
+func TestClosePreservesDNSChangedByUser(t *testing.T) {
+	a := &fakeAdapter{}
+	plan := Plan{MTU: 1380, DNS: []netip.Addr{netip.MustParseAddr("1.1.1.1")}}
+	state, err := Apply(context.Background(), a, plan)
+	if err != nil { t.Fatal(err) }
+	// Simulate a user or Windows network manager changing DNS while connected.
+	a.currentDNS = []netip.Addr{netip.MustParseAddr("8.8.8.8")}
+	if err := state.Close(context.Background()); err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(a.currentDNS, []netip.Addr{netip.MustParseAddr("8.8.8.8")}) {
+		t.Fatalf("external DNS change was overwritten: %v", a.currentDNS)
+	}
+	for _, event := range a.events {
+		if event == "dns:9.9.9.9" { t.Fatal("shutdown restored stale DNS over user's change") }
+	}
+}
+
+func TestCloseRestoresDNSWhenStillOwned(t *testing.T) {
+	a := &fakeAdapter{}
+	plan := Plan{MTU: 1380, DNS: []netip.Addr{netip.MustParseAddr("1.1.1.1")}}
+	state, err := Apply(context.Background(), a, plan)
+	if err != nil { t.Fatal(err) }
+	if err := state.Close(context.Background()); err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(a.currentDNS, []netip.Addr{netip.MustParseAddr("9.9.9.9")}) {
+		t.Fatalf("expected original DNS to be restored, got %v", a.currentDNS)
 	}
 }
