@@ -301,6 +301,12 @@ public partial class MainWindow : Window
                         StateText.Text = "Ошибка подключения";
                         StatusValue.Text = "Ошибка";
                     }
+                    else if (args.Data == "NETWORK:UPLINK_CHANGED")
+                    {
+                        StateText.Text = "Смена сети";
+                        StatusValue.Text = "Переподключение";
+                        Log("Обнаружена смена физического интерфейса. Обновлена привязка исходящих соединений; выполняется переподключение TURN.");
+                    }
                     else if (args.Data == "NETWORK:HEALTHY")
                     {
                         if (StateText.Text == "Обнаружено изменение сети")
