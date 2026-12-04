@@ -113,23 +113,19 @@ public partial class MainWindow : Window
             Log("Выберите профиль из списка.");
             return;
         }
-
-        // A share-link WG payload is the inner device tunnel transported by
-        // the FreeTurn TURN session. Launching it as a standalone WG tunnel
-        // would bypass TURN and change the meaning of the imported profile.
         if (_tunnel is { HasExited: false })
         {
             Log("Сначала отключите активный туннель, затем меняйте профиль.");
             return;
         }
-
-        _configPath = null;
-        UpdateConnectAvailability();
-        if (_temporaryConfigPath is not null) TryDeleteTemporaryConfig();
-        ProfileName.Text = profile.Name;
-        ConfigValue.Text = "Профиль FreeTurn (TURN)";
-        Log($"Выбран профиль «{profile.Name}».");
-        Log("Профиль распознан как FreeTurn/TURN. Запуск из Windows GUI будет включён после интеграции mobile.StartTunnel с Wintun и защищённой маршрутизации; прямой WG-запуск здесь намеренно не используется.");
+        try
+        {
+            ActivateTurnProfile(profile);
+            ProfileName.Text = profile.Name;
+            ConfigValue.Text = "Профиль FreeTurn (TURN)";
+            Log($"Профиль «{profile.Name}» выбран для запуска через TURN.");
+        }
+        catch (Exception ex) { Log($"Не удалось подготовить профиль: {ex.Message}"); }
     }
 
     private void ExportBackup_Click(object sender, RoutedEventArgs e)
@@ -379,7 +375,7 @@ public partial class MainWindow : Window
         try
         {
             var payload = JsonSerializer.Serialize(new { Cookies = cookies, UserAgent = VkUserAgentBox.Text });
-            var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(payload)).TrimEnd('=');
             await _tunnel.StandardInput.WriteLineAsync("vk-session " + encoded);
             await _tunnel.StandardInput.FlushAsync();
             VkCookiesBox.Clear();
