@@ -287,10 +287,30 @@ public partial class MainWindow : Window
                 Dispatcher.BeginInvoke(() =>
                 {
                     Log(args.Data);
-                    if (args.Data == "STATUS:CONNECTED")
+                    if (args.Data == "STATUS:STARTING")
+                    {
+                        StateText.Text = "Устанавливается соединение…";
+                        StatusValue.Text = "Подключение";
+                    }
+                    else if (args.Data.StartsWith("STATE:connected", StringComparison.Ordinal))
                     {
                         StateText.Text = "Подключено";
                         StatusValue.Text = "Активно";
+                    }
+                    else if (args.Data.StartsWith("STATE:auth_required", StringComparison.Ordinal))
+                    {
+                        StateText.Text = "Требуется вход VK";
+                        StatusValue.Text = "Авторизация";
+                    }
+                    else if (args.Data.StartsWith("STATE:connecting", StringComparison.Ordinal))
+                    {
+                        StateText.Text = "Устанавливается соединение…";
+                        StatusValue.Text = "Подключение";
+                    }
+                    else if (args.Data.StartsWith("STATE:error", StringComparison.Ordinal))
+                    {
+                        StateText.Text = "Ошибка подключения";
+                        StatusValue.Text = "Ошибка";
                     }
                     else if (args.Data == "STATUS:STOPPING")
                     {
