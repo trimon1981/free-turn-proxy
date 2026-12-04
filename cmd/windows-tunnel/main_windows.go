@@ -186,6 +186,11 @@ func runFreeTurnClient(path string) {
 				select { case stopCommand <- struct{}{}: default: }
 				return
 			}
+			if strings.EqualFold(line, "reconnect") {
+				mobile.Reconnect()
+				fmt.Println("STATUS:RECONNECT_REQUESTED")
+				continue
+			}
 			const prefix = "vk-session "
 			if strings.HasPrefix(line, prefix) {
 				payload, err := base64.RawStdEncoding.DecodeString(strings.TrimSpace(strings.TrimPrefix(line, prefix)))
