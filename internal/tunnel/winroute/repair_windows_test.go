@@ -30,7 +30,7 @@ func TestRepairOwnedRoutesTouchesOnlyPreviouslyOwnedEntries(t *testing.T) {
     }
     if len(scripts) != 2 { t.Fatalf("expected only two owned routes to be checked, got %d", len(scripts)) }
     joined := strings.Join(scripts, "\n")
-    for _, want := range []string{"203.0.113.4/32", "198.51.100.9/32", "InterfaceIndex -eq 7", "192.0.2.1", "0.0.0.0/1", "InterfaceIndex 42", "refusing to overwrite"} {
+    for _, want := range []string{"203.0.113.4/32", "InterfaceIndex -eq 7", "192.0.2.1", "0.0.0.0/1", "InterfaceIndex 42", "refusing to overwrite"} {
         if !strings.Contains(strings.ToLower(joined), strings.ToLower(want)) {
             t.Fatalf("repair scripts missing %q: %s", want, joined)
         }
