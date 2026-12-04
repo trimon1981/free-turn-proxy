@@ -53,11 +53,13 @@ func main() {
 	fmt.Println("FreeTurn Windows tunnel is running. Press Ctrl+C to disconnect.")
 	<-runCtx.Done()
 
-	cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if err := manager.Stop(cleanupCtx); err != nil {
-		fmt.Fprintf(os.Stderr, "disconnect cleanup failed: %v\n", err)
-		os.Exit(1)
+	for {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		err := manager.Stop(cleanupCtx)
+		cancel()
+		if err == nil { break }
+		fmt.Fprintf(os.Stderr, "disconnect cleanup incomplete; retrying: %v\n", err)
+		time.Sleep(3 * time.Second)
 	}
 	fmt.Println("FreeTurn Windows tunnel stopped.")
 }
