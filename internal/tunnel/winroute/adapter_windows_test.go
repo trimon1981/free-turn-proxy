@@ -5,7 +5,6 @@ package winroute
 import (
 	"context"
 	"net/netip"
-	"net/netip"
 	"strings"
 	"testing"
 )
