@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -13,13 +14,25 @@ import (
 
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/wgconf"
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/winvpn"
+	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/winroute"
 )
 
 func main() {
 	configPath := flag.String("config", "", "path to WireGuard/AmneziaWG configuration file")
+	checkOnly := flag.Bool("check", false, "run read-only Windows prerequisite diagnostics and exit")
 	flag.Parse()
+	if *checkOnly {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		report, err := winroute.DiagnoseWindows(ctx, "FreeTurn")
+		if err != nil { fmt.Fprintf(os.Stderr, "diagnostics failed: %v\\n", err); os.Exit(1) }
+		encoded, _ := json.MarshalIndent(report, "", "  ")
+		fmt.Println(string(encoded))
+		if !report.Administrator || !report.PowerShell || !report.NetTCPIP { os.Exit(1) }
+		return
+	}
 	if *configPath == "" {
-		fmt.Fprintln(os.Stderr, "usage: free-turn-proxy-windows -config <path>")
+		fmt.Fprintln(os.Stderr, "usage: free-turn-proxy-windows [-check] -config <path>")
 		os.Exit(2)
 	}
 	raw, err := os.ReadFile(*configPath)
