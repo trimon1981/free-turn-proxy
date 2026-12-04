@@ -1,0 +1,177 @@
+//go:build windows
+
+package winroute
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/netip"
+	"os/exec"
+	"strings"
+	"sync"
+)
+
+// WindowsAdapter applies network settings to the named Wintun interface.
+// It requires an elevated process and PowerShell with the NetTCPIP module.
+type WindowsAdapter struct {
+	Alias string
+	run   func(context.Context, string) ([]byte, error)
+	mu    sync.Mutex
+	endpointRoutes map[netip.Prefix]physicalRoute
+	tunnelRoutes map[netip.Prefix]int
+}
+
+type physicalRoute struct {
+	InterfaceIndex int
+	NextHop string
+}
+
+// NewWindowsAdapter creates an adapter for the Wintun interface alias (normally "FreeTurn").
+func NewWindowsAdapter(alias string) (*WindowsAdapter, error) {
+	alias = strings.TrimSpace(alias)
+	if alias == "" {
+		return nil, fmt.Errorf("winroute: Windows interface alias is required")
+	}
+	return &WindowsAdapter{
+		Alias: alias,
+		run: runPowerShell,
+		endpointRoutes: make(map[netip.Prefix]physicalRoute),
+		tunnelRoutes: make(map[netip.Prefix]int),
+	}, nil
+}
+
+func runPowerShell(ctx context.Context, script string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("PowerShell command failed: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return out, nil
+}
+
+func psQuote(value string) string { return "'" + strings.ReplaceAll(value, "'", "''") + "'" }
+
+func (w *WindowsAdapter) command(ctx context.Context, script string) ([]byte, error) {
+	if w == nil || w.run == nil { return nil, fmt.Errorf("winroute: Windows adapter is not initialized") }
+	return w.run(ctx, "$ErrorActionPreference = 'Stop'; "+script)
+}
+
+func (w *WindowsAdapter) interfaceIndex(ctx context.Context, addr netip.Addr) (int, error) {
+	family := "IPv4"
+	if addr.Is6() { family = "IPv6" }
+	script := fmt.Sprintf("(Get-NetIPInterface -InterfaceAlias %s -AddressFamily %s | Select-Object -First 1 -ExpandProperty InterfaceIndex) | ConvertTo-Json -Compress", psQuote(w.Alias), family)
+	out, err := w.command(ctx, script)
+	if err != nil { return 0, err }
+	var index int
+	if err := json.Unmarshal(out, &index); err != nil || index <= 0 {
+		return 0, fmt.Errorf("winroute: cannot determine %s interface index for %q", family, w.Alias)
+	}
+	return index, nil
+}
+
+func (w *WindowsAdapter) CurrentDNS(ctx context.Context) ([]netip.Addr, error) {
+	script := fmt.Sprintf("Get-DnsClientServerAddress -InterfaceAlias %s | ForEach-Object { $_.ServerAddresses } | ConvertTo-Json -Compress", psQuote(w.Alias))
+	out, err := w.command(ctx, script)
+	if err != nil { return nil, err }
+	var values []string
+	if len(strings.TrimSpace(string(out))) == 0 || strings.TrimSpace(string(out)) == "null" { return nil, nil }
+	if err := json.Unmarshal(out, &values); err != nil {
+		var single string
+		if e := json.Unmarshal(out, &single); e != nil { return nil, fmt.Errorf("winroute: parse DNS snapshot: %w", err) }
+		values = []string{single}
+	}
+	result := make([]netip.Addr, 0, len(values))
+	for _, value := range values {
+		if ip, err := netip.ParseAddr(value); err == nil { result = append(result, ip) }
+	}
+	return result, nil
+}
+
+func (w *WindowsAdapter) CurrentMTU(ctx context.Context) (int, error) {
+	script := fmt.Sprintf("(Get-NetIPInterface -InterfaceAlias %s -AddressFamily IPv4 | Select-Object -First 1 -ExpandProperty NlMtuBytes) | ConvertTo-Json -Compress", psQuote(w.Alias))
+	out, err := w.command(ctx, script)
+	if err != nil { return 0, err }
+	var mtu int
+	if err := json.Unmarshal(out, &mtu); err != nil || mtu <= 0 { return 0, fmt.Errorf("winroute: parse current MTU: %q", strings.TrimSpace(string(out))) }
+	return mtu, nil
+}
+
+func (w *WindowsAdapter) SetMTU(ctx context.Context, mtu int) error {
+	if mtu < 576 || mtu > 65535 { return fmt.Errorf("winroute: invalid MTU %d", mtu) }
+	_, err := w.command(ctx, fmt.Sprintf("Set-NetIPInterface -InterfaceAlias %s -AddressFamily IPv4 -NlMtuBytes %d; Set-NetIPInterface -InterfaceAlias %s -AddressFamily IPv6 -NlMtuBytes %d", psQuote(w.Alias), mtu, psQuote(w.Alias), mtu))
+	return err
+}
+
+func (w *WindowsAdapter) AddAddress(ctx context.Context, prefix netip.Prefix) error {
+	if !prefix.IsValid() { return fmt.Errorf("winroute: invalid address prefix") }
+	family := "IPv4"; if prefix.Addr().Is6() { family = "IPv6" }
+	script := fmt.Sprintf("New-NetIPAddress -InterfaceAlias %s -AddressFamily %s -IPAddress %s -PrefixLength %d -PolicyStore ActiveStore | Out-Null", psQuote(w.Alias), family, psQuote(prefix.Addr().String()), prefix.Bits())
+	_, err := w.command(ctx, script); return err
+}
+func (w *WindowsAdapter) RemoveAddress(ctx context.Context, prefix netip.Prefix) error {
+	if !prefix.IsValid() { return fmt.Errorf("winroute: invalid address prefix") }
+	script := fmt.Sprintf("Get-NetIPAddress -InterfaceAlias %s -IPAddress %s -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false", psQuote(w.Alias), psQuote(prefix.Addr().String()))
+	_, err := w.command(ctx, script); return err
+}
+
+func (w *WindowsAdapter) AddEndpointRoute(ctx context.Context, prefix netip.Prefix) error {
+	if !prefix.IsValid() { return fmt.Errorf("winroute: invalid endpoint route") }
+	ip := prefix.Addr().String()
+	script := fmt.Sprintf("Find-NetRoute -RemoteIPAddress %s | Select-Object -First 1 InterfaceIndex,NextHop | ConvertTo-Json -Compress", psQuote(ip))
+	out, err := w.command(ctx, script); if err != nil { return err }
+	var route physicalRoute
+	if err := json.Unmarshal(out, &route); err != nil || route.InterfaceIndex <= 0 || route.NextHop == "" {
+		return fmt.Errorf("winroute: cannot find physical route to peer endpoint %s", ip)
+	}
+	script = fmt.Sprintf("New-NetRoute -DestinationPrefix %s -InterfaceIndex %d -NextHop %s -PolicyStore ActiveStore | Out-Null", psQuote(prefix.String()), route.InterfaceIndex, psQuote(route.NextHop))
+	if _, err := w.command(ctx, script); err != nil { return err }
+	w.mu.Lock(); w.endpointRoutes[prefix] = route; w.mu.Unlock()
+	return nil
+}
+func (w *WindowsAdapter) RemoveEndpointRoute(ctx context.Context, prefix netip.Prefix) error {
+	w.mu.Lock(); route, ok := w.endpointRoutes[prefix]; w.mu.Unlock()
+	if !ok { return nil }
+	script := fmt.Sprintf("Remove-NetRoute -DestinationPrefix %s -InterfaceIndex %d -NextHop %s -Confirm:$false -ErrorAction SilentlyContinue", psQuote(prefix.String()), route.InterfaceIndex, psQuote(route.NextHop))
+	if _, err := w.command(ctx, script); err != nil { return err }
+	w.mu.Lock(); delete(w.endpointRoutes, prefix); w.mu.Unlock()
+	return nil
+}
+
+func (w *WindowsAdapter) AddTunnelRoute(ctx context.Context, prefix netip.Prefix) error {
+	if !prefix.IsValid() { return fmt.Errorf("winroute: invalid tunnel route") }
+	index, err := w.interfaceIndex(ctx, prefix.Addr()); if err != nil { return err }
+	nextHop := "0.0.0.0"; if prefix.Addr().Is6() { nextHop = "::" }
+	script := fmt.Sprintf("New-NetRoute -DestinationPrefix %s -InterfaceIndex %d -NextHop %s -PolicyStore ActiveStore | Out-Null", psQuote(prefix.String()), index, psQuote(nextHop))
+	if _, err := w.command(ctx, script); err != nil { return err }
+	w.mu.Lock(); w.tunnelRoutes[prefix] = index; w.mu.Unlock()
+	return nil
+}
+func (w *WindowsAdapter) RemoveTunnelRoute(ctx context.Context, prefix netip.Prefix) error {
+	w.mu.Lock(); index, ok := w.tunnelRoutes[prefix]; w.mu.Unlock()
+	if !ok { return nil }
+	nextHop := "0.0.0.0"; if prefix.Addr().Is6() { nextHop = "::" }
+	script := fmt.Sprintf("Remove-NetRoute -DestinationPrefix %s -InterfaceIndex %d -NextHop %s -Confirm:$false -ErrorAction SilentlyContinue", psQuote(prefix.String()), index, psQuote(nextHop))
+	if _, err := w.command(ctx, script); err != nil { return err }
+	w.mu.Lock(); delete(w.tunnelRoutes, prefix); w.mu.Unlock()
+	return nil
+}
+
+func (w *WindowsAdapter) SetDNS(ctx context.Context, servers []netip.Addr) error {
+	v4, v6 := make([]string, 0), make([]string, 0)
+	for _, ip := range servers {
+		if !ip.IsValid() { return fmt.Errorf("winroute: invalid DNS address") }
+		if ip.Is4() { v4 = append(v4, ip.String()) } else { v6 = append(v6, ip.String()) }
+	}
+	parts := make([]string, 0, 2)
+	for _, item := range []struct{ family string; values []string }{{"IPv4", v4}, {"IPv6", v6}} {
+		if len(item.values) == 0 {
+			parts = append(parts, fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias %s -AddressFamily %s -ResetServerAddresses", psQuote(w.Alias), item.family))
+		} else {
+			quoted := make([]string, len(item.values)); for i, value := range item.values { quoted[i] = psQuote(value) }
+			parts = append(parts, fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias %s -AddressFamily %s -ServerAddresses @(%s)", psQuote(w.Alias), item.family, strings.Join(quoted, ",")))
+		}
+	}
+	_, err := w.command(ctx, strings.Join(parts, "; "))
+	return err
+}
