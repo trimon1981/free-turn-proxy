@@ -55,7 +55,8 @@ func Apply(ctx context.Context, adapter NetworkAdapter, plan Plan) (*Applied, er
 
 	fail := func(cause error) (*Applied, error) {
 		if rollbackErr := state.Close(ctx); rollbackErr != nil {
-			return nil, fmt.Errorf("%w (rollback also failed: %v)", cause, rollbackErr)
+			// Return the still-live transaction so the caller can retry cleanup.
+			return state, fmt.Errorf("%w (rollback also failed: %v)", cause, rollbackErr)
 		}
 		return nil, cause
 	}
