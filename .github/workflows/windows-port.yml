@@ -39,6 +39,14 @@ jobs:
             }
           }
 
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish Windows desktop app
+        run: dotnet publish windows/FreeTurn.Desktop/FreeTurn.Desktop.csproj -c Release -r win-x64 --self-contained true -o dist/desktop
+
       - name: Download Go modules
         run: go mod download
 
@@ -80,6 +88,7 @@ jobs:
           $package = 'dist/package'
           New-Item -ItemType Directory -Force $package | Out-Null
           Copy-Item 'dist/free-turn-proxy-windows-tunnel-amd64.exe' $package
+          Copy-Item 'dist/desktop/*' $package -Recurse -Force
           Copy-Item $dll (Join-Path $package 'wintun.dll')
           Copy-Item $license (Join-Path $package 'WINTUN-LICENSE.txt')
           Copy-Item 'docs/windows-client.md' (Join-Path $package 'README.txt')
@@ -95,5 +104,6 @@ jobs:
             dist/free-turn-proxy-windows-amd64.exe
             dist/free-turn-proxy-windows-tunnel-amd64.exe
             dist/free-turn-proxy-windows-amd64.zip
+            dist/desktop/**
           if-no-files-found: error
           retention-days: 7
