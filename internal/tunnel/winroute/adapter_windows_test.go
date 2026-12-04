@@ -160,3 +160,33 @@ func TestWindowsAdapterGuardsAddressConflictsAndScopesRemoval(t *testing.T) {
 		t.Fatalf("address cleanup is not limited to ActiveStore: %s", scripts[1])
 	}
 }
+
+
+func TestPhysicalInterfaceIndicesExcludeTunnel(t *testing.T) {
+	calls := 0
+	adapter, err := NewWindowsAdapter("FreeTurn")
+	if err != nil { t.Fatal(err) }
+	adapter.run = func(_ context.Context, script string) ([]byte, error) {
+		calls++
+		if !strings.Contains(script, "InterfaceAlias -ne 'FreeTurn'") {
+			t.Fatalf("query does not exclude tunnel adapter: %s", script)
+		}
+		if strings.Contains(script, "0.0.0.0/0") { return []byte("7"), nil }
+		if strings.Contains(script, "::/0") { return []byte("null"), nil }
+		t.Fatalf("unexpected route query: %s", script)
+		return nil, nil
+	}
+	v4, v6, err := adapter.PhysicalInterfaceIndices(context.Background())
+	if err != nil { t.Fatalf("PhysicalInterfaceIndices: %v", err) }
+	if v4 != 7 || v6 != 0 { t.Fatalf("indices = (%d, %d), want (7, 0)", v4, v6) }
+	if calls != 2 { t.Fatalf("queries = %d, want 2", calls) }
+}
+
+func TestPhysicalInterfaceIndicesRequireDefaultRoute(t *testing.T) {
+	adapter, err := NewWindowsAdapter("FreeTurn")
+	if err != nil { t.Fatal(err) }
+	adapter.run = func(context.Context, string) ([]byte, error) { return []byte("null"), nil }
+	if _, _, err := adapter.PhysicalInterfaceIndices(context.Background()); err == nil {
+		t.Fatal("expected an error when no physical default route exists")
+	}
+}
