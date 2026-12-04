@@ -31,29 +31,29 @@ func main() {
 	flag.Parse()
 	if *clientConfigStdin {
 		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-		if err != nil { fmt.Fprintf(os.Stderr, "read client config from stdin: %v\\n", err); os.Exit(1) }
+		if err != nil { fmt.Fprintf(os.Stderr, "read client config from stdin: %v\n", err); os.Exit(1) }
 		const prefix = "client-json "
 		if !strings.HasPrefix(strings.TrimSpace(line), prefix) { fmt.Fprintln(os.Stderr, "invalid stdin client config envelope"); os.Exit(1) }
 		raw, err := base64.RawStdEncoding.DecodeString(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), prefix)))
-		if err != nil { fmt.Fprintf(os.Stderr, "decode client config: %v\\n", err); os.Exit(1) }
+		if err != nil { fmt.Fprintf(os.Stderr, "decode client config: %v\n", err); os.Exit(1) }
 		runFreeTurnClientRaw(raw)
 		return
 	}
 	if *runClientConfigPath != "" {
 		raw, err := os.ReadFile(*runClientConfigPath)
-		if err != nil { fmt.Fprintf(os.Stderr, "read FreeTurn profile: %v\\n", err); os.Exit(1) }
+		if err != nil { fmt.Fprintf(os.Stderr, "read FreeTurn profile: %v\n", err); os.Exit(1) }
 		runFreeTurnClientRaw(raw)
 		return
 	}
 	if *clientConfigPath != "" {
 		raw, err := os.ReadFile(*clientConfigPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "read client config: %v\\n", err)
+			fmt.Fprintf(os.Stderr, "read client config: %v\n", err)
 			os.Exit(1)
 		}
 		cfg, err := config.ParseClientJSON(raw, "")
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "invalid client config: %v\\n", err)
+			fmt.Fprintf(os.Stderr, "invalid client config: %v\n", err)
 			os.Exit(1)
 		}
 		if cfg.ClientID == "" {
