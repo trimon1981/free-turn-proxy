@@ -34,6 +34,7 @@ type Manager struct {
 	up bool
 	physicalV4 uint32
 	physicalV6 uint32
+	physicalSignature string
 }
 
 // New creates a manager using the native AWG backend and FreeTurn Wintun alias.
@@ -98,6 +99,15 @@ func (m *Manager) Start(ctx context.Context, cfg *tunnel.Config) error {
 		}
 		netctl.SetPhysicalInterfaceIndices(v4, v6)
 		m.physicalV4, m.physicalV6 = v4, v6
+		if signer, ok := adapter.(interface { PhysicalNetworkSignature(context.Context) (string, error) }); ok {
+			signature, sigErr := signer.PhysicalNetworkSignature(ctx)
+			if sigErr != nil {
+				netctl.SetPhysicalInterfaceIndices(0, 0)
+				_ = m.backend.Down()
+				return fmt.Errorf("winvpn: capture physical network signature: %w", sigErr)
+			}
+			m.physicalSignature = signature
+		}
 	}
 	applied, err := winroute.Apply(ctx, adapter, plan)
 	if err != nil {
@@ -148,7 +158,12 @@ func (m *Manager) RefreshPhysicalInterfaces(ctx context.Context) (bool, error) {
     if !ok { return false, fmt.Errorf("winvpn: adapter does not expose physical interface discovery") }
     v4, v6, err := provider.PhysicalInterfaceIndices(ctx)
     if err != nil { return false, err }
-    changed := v4 != m.physicalV4 || v6 != m.physicalV6
+    signature := ""
+    if signer, ok := m.adapter.(interface { PhysicalNetworkSignature(context.Context) (string, error) }); ok {
+        signature, err = signer.PhysicalNetworkSignature(ctx)
+        if err != nil { return false, fmt.Errorf("winvpn: inspect physical network signature: %w", err) }
+    }
+    changed := v4 != m.physicalV4 || v6 != m.physicalV6 || (signature != "" && signature != m.physicalSignature)
     if changed {
         if repinner, ok := m.adapter.(interface { RefreshOwnedEndpointRoutes(context.Context) error }); ok {
             if err := repinner.RefreshOwnedEndpointRoutes(ctx); err != nil {
@@ -157,6 +172,7 @@ func (m *Manager) RefreshPhysicalInterfaces(ctx context.Context) (bool, error) {
         }
         netctl.SetPhysicalInterfaceIndices(v4, v6)
         m.physicalV4, m.physicalV6 = v4, v6
+        m.physicalSignature = signature
     }
     return changed, nil
 }
@@ -195,6 +211,7 @@ func (m *Manager) Stop(ctx context.Context) error {
 	}
 	netctl.SetPhysicalInterfaceIndices(0, 0)
 	m.physicalV4, m.physicalV6 = 0, 0
+	m.physicalSignature = ""
 	backendErr := m.backend.Down()
 	if networkErr == nil && backendErr == nil {
 		m.up = false
