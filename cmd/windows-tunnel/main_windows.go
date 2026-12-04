@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/samosvalishe/free-turn-proxy/internal/config"
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/wgconf"
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/winvpn"
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/winroute"
@@ -21,8 +22,27 @@ import (
 
 func main() {
 	configPath := flag.String("config", "", "path to WireGuard/AmneziaWG configuration file")
+	clientConfigPath := flag.String("validate-client-json", "", "validate a FreeTurn client JSON profile and exit")
 	checkOnly := flag.Bool("check", false, "run read-only Windows prerequisite diagnostics and exit")
 	flag.Parse()
+	if *clientConfigPath != "" {
+		raw, err := os.ReadFile(*clientConfigPath)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "read client config: %v\\n", err)
+			os.Exit(1)
+		}
+		cfg, err := config.ParseClientJSON(raw, "")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "invalid client config: %v\\n", err)
+			os.Exit(1)
+		}
+		if cfg.ClientID == "" {
+			fmt.Fprintln(os.Stderr, "invalid client config: clientId is required")
+			os.Exit(1)
+		}
+		fmt.Println("CLIENT_CONFIG_VALID")
+		return
+	}
 	if *checkOnly {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
