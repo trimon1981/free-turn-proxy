@@ -30,6 +30,10 @@
             <Button Content="Выбрать" Click="UseProfile_Click" Margin="0,0,4,0"/>
             <Button Content="Удалить" Click="DeleteProfile_Click" Margin="4,0,0,0"/>
           </UniformGrid>
+          <UniformGrid Columns="2" Margin="0,8,0,0">
+            <Button Content="Экспорт backup" Click="ExportBackup_Click" Margin="0,0,4,0"/>
+            <Button Content="Импорт backup" Click="ImportBackup_Click" Margin="4,0,0,0"/>
+          </UniformGrid>
         </StackPanel>
         <TextBlock DockPanel.Dock="Bottom" Text="Экспериментальная версия · Wintun" Foreground="#777B8B" FontSize="10" TextWrapping="Wrap" Margin="0,16,0,0"/>
       </DockPanel>
