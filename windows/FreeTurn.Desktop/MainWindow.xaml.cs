@@ -90,6 +90,47 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log($"Не удалось подготовить профиль: {ex.Message}"); }
     }
 
+    private void ExportBackup_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new SaveFileDialog
+            {
+                Title = "Сохранить зашифрованную резервную копию FreeTurn",
+                Filter = "FreeTurn encrypted backup (*.ftbackup)|*.ftbackup",
+                DefaultExt = ".ftbackup",
+                FileName = "freeturn-profiles.ftbackup"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            _profileStore.ExportEncrypted(dialog.FileName);
+            Log($"Зашифрованная резервная копия сохранена: {dialog.FileName}");
+            MessageBox.Show(this, "Резервная копия зашифрована DPAPI и доступна только этому пользователю Windows на этом компьютере/в соответствующем профиле Windows.", "FreeTurn", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) { Log($"Ошибка экспорта резервной копии: {ex.Message}"); }
+    }
+
+    private void ImportBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Выберите зашифрованную резервную копию FreeTurn",
+            Filter = "FreeTurn encrypted backup (*.ftbackup)|*.ftbackup|Все файлы (*.*)|*.*",
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        var choice = MessageBox.Show(this,
+            "Да — заменить текущий список профилей. Нет — объединить резервную копию с текущими профилями.",
+            "Восстановление FreeTurn", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+        if (choice == MessageBoxResult.Cancel) return;
+        try
+        {
+            _profileStore.ImportEncrypted(dialog.FileName, choice == MessageBoxResult.Yes);
+            ReloadProfiles();
+            Log($"Резервная копия восстановлена: {dialog.FileName}");
+        }
+        catch (Exception ex) { Log($"Ошибка восстановления резервной копии: {ex.Message}"); }
+    }
+
     private void DeleteProfile_Click(object sender, RoutedEventArgs e)
     {
         if (ProfilesList.SelectedItem is not ConnectionProfile profile) return;
