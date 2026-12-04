@@ -11,6 +11,7 @@ import (
 
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel"
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/awg"
+	"github.com/samosvalishe/free-turn-proxy/internal/netctl"
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/winroute"
 )
 
@@ -69,6 +70,21 @@ func (m *Manager) Start(ctx context.Context, cfg *tunnel.Config) error {
 		if downErr != nil { m.up = true; return fmt.Errorf("winvpn: create network adapter: %w (AWG cleanup pending; call Stop to retry: %v)", err, downErr) }
 		return fmt.Errorf("winvpn: create network adapter: %w", err)
 	}
+	if physical, ok := adapter.(interface {
+		PhysicalInterfaceIndices(context.Context) (uint32, uint32, error)
+	}); ok {
+		v4, v6, routeErr := physical.PhysicalInterfaceIndices(ctx)
+		if routeErr != nil {
+			downErr := m.backend.Down()
+			if downErr != nil { m.up = true; return fmt.Errorf("winvpn: discover physical interfaces: %w (AWG cleanup pending; call Stop to retry: %v)", routeErr, downErr) }
+			return fmt.Errorf("winvpn: discover physical interfaces: %w", routeErr)
+		}
+		if v4 == 0 && v6 == 0 {
+			_ = m.backend.Down()
+			return fmt.Errorf("winvpn: no physical default-route interface was found")
+		}
+		netctl.SetPhysicalInterfaceIndices(v4, v6)
+	}
 	applied, err := winroute.Apply(ctx, adapter, plan)
 	if err != nil {
 		if applied != nil {
@@ -78,6 +94,7 @@ func (m *Manager) Start(ctx context.Context, cfg *tunnel.Config) error {
 			m.up = true
 			return fmt.Errorf("winvpn: apply network plan: %w (call Stop to retry cleanup)", err)
 		}
+		netctl.SetPhysicalInterfaceIndices(0, 0)
 		downErr := m.backend.Down()
 		if downErr != nil { m.up = true; return fmt.Errorf("winvpn: apply network plan: %w (AWG cleanup pending; call Stop to retry: %v)", err, downErr) }
 		return fmt.Errorf("winvpn: apply network plan: %w", err)
@@ -103,6 +120,7 @@ func (m *Manager) Stop(ctx context.Context) error {
 		}
 		m.applied = nil
 	}
+	netctl.SetPhysicalInterfaceIndices(0, 0)
 	backendErr := m.backend.Down()
 	if networkErr == nil && backendErr == nil {
 		m.up = false
