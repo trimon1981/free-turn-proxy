@@ -18,13 +18,19 @@ import (
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/wgconf"
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/winvpn"
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/winroute"
+	"github.com/samosvalishe/free-turn-proxy/mobile"
 )
 
 func main() {
 	configPath := flag.String("config", "", "path to WireGuard/AmneziaWG configuration file")
 	clientConfigPath := flag.String("validate-client-json", "", "validate a FreeTurn client JSON profile and exit")
+	runClientConfigPath := flag.String("client-json", "", "run a FreeTurn TURN profile through the native Windows Wintun lifecycle")
 	checkOnly := flag.Bool("check", false, "run read-only Windows prerequisite diagnostics and exit")
 	flag.Parse()
+	if *runClientConfigPath != "" {
+		runFreeTurnClient(*runClientConfigPath)
+		return
+	}
 	if *clientConfigPath != "" {
 		raw, err := os.ReadFile(*clientConfigPath)
 		if err != nil {
@@ -126,4 +132,84 @@ func main() {
 		time.Sleep(3 * time.Second)
 	}
 	fmt.Println("STATUS:DISCONNECTED")
+}
+
+
+type desktopEventSink struct{}
+
+func (desktopEventSink) OnState(state string, streams, total int, errMsg string) {
+	fmt.Printf("STATE:%s STREAMS:%d TOTAL:%d", state, streams, total)
+	if errMsg != "" { fmt.Printf(" ERROR:%s", errMsg) }
+	fmt.Println()
+}
+func (desktopEventSink) OnLog(level, msg string, _ int64) {
+	fmt.Printf("LOG:%s:%s\n", strings.ToUpper(level), msg)
+}
+func (desktopEventSink) OnVKAuthRequired() { fmt.Println("STATUS:VK_AUTH_REQUIRED") }
+func (desktopEventSink) OnVKCookiesUpdated(string) {}
+
+func runFreeTurnClient(path string) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "read FreeTurn profile: %v\n", err)
+		os.Exit(1)
+	}
+	stateDir, err := os.UserConfigDir()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "resolve user config directory: %v\n", err)
+		os.Exit(1)
+	}
+	stateDir = stateDir + string(os.PathSeparator) + "FreeTurn"
+	if err := os.MkdirAll(stateDir, 0700); err != nil {
+		fmt.Fprintf(os.Stderr, "create state directory: %v\n", err)
+		os.Exit(1)
+	}
+	mobile.SetStateDir(stateDir)
+	mobile.SetLogBuffer(true)
+	mobile.SetEventSink(desktopEventSink{})
+	if err := mobile.StartTunnel(string(raw), -1); err != nil {
+		mobile.SetEventSink(nil)
+		fmt.Fprintf(os.Stderr, "start FreeTurn TURN tunnel: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Println("STATUS:CONNECTED")
+
+	runCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+	stopCommand := make(chan struct{}, 1)
+	go func() {
+		scanner := bufio.NewScanner(os.Stdin)
+		for scanner.Scan() {
+			if strings.EqualFold(strings.TrimSpace(scanner.Text()), "stop") {
+				select { case stopCommand <- struct{}{}: default: }
+				return
+			}
+		}
+	}()
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-runCtx.Done():
+			fmt.Println("STATUS:STOPPING")
+			mobile.Stop()
+			fmt.Println("STATUS:DISCONNECTED")
+			mobile.SetEventSink(nil)
+			return
+		case <-stopCommand:
+			fmt.Println("STATUS:STOPPING")
+			mobile.Stop()
+			fmt.Println("STATUS:DISCONNECTED")
+			mobile.SetEventSink(nil)
+			return
+		case <-ticker.C:
+			state := mobile.GetState()
+			if state.State == mobile.StateError {
+				fmt.Fprintf(os.Stderr, "FreeTurn session failed: %s\n", state.ErrMsg)
+				mobile.Stop()
+				mobile.SetEventSink(nil)
+				os.Exit(1)
+			}
+		}
+	}
 }
