@@ -71,7 +71,7 @@ The repository also contains a first WPF desktop shell in `windows/FreeTurn.Desk
 
 ## Current limitations
 
-- The standalone `-config` command accepts a wg-quick style configuration file; `-client-json` runs a saved FreeTurn TURN profile. Subscription UI, QR scanning, interactive VK login in the desktop host, and APK app-state migration are not implemented.
+- The standalone `-config` command accepts a wg-quick style configuration file; `-client-json` runs a saved FreeTurn TURN profile. Subscription UI, QR scanning, browser-based VK login/cookie capture, and APK app-state migration are not implemented.
 - It creates a Wintun interface named `FreeTurn`; a conflicting existing
   interface or route can cause startup to fail.
 - Run elevated. NetTCPIP operations require Administrator rights.
