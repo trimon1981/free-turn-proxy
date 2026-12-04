@@ -22,7 +22,10 @@ public static class ShareLinkImporter
         using var doc = JsonDocument.Parse(raw);
         var root = doc.RootElement;
         if (root.ValueKind != JsonValueKind.Object) throw new FormatException("Содержимое ссылки должно быть JSON-объектом.");
-        if (!root.TryGetProperty("v", out var version) || version.GetInt32() != 1)
+        if (!root.TryGetProperty("v", out var version)
+            || version.ValueKind != JsonValueKind.Number
+            || !version.TryGetInt32(out var versionNumber)
+            || versionNumber != 1)
             throw new FormatException("Неподдерживаемая версия ссылки FreeTurn.");
         var provider = GetString(root, "provider");
         var peer = GetString(root, "peer");
