@@ -186,3 +186,25 @@ func (w *WindowsAdapter) setDNS(ctx context.Context, servers []netip.Addr) error
 	_, err := w.command(ctx, script)
 	return err
 }
+
+
+ // PhysicalInterfaceIndices returns the currently preferred default-route
+ // interface for each address family. It must be called before tunnel routes
+ // are installed, while the host's original default routes are still active.
+ func (w *WindowsAdapter) PhysicalInterfaceIndices(ctx context.Context) (uint32, uint32, error) {
+  query := func(prefix string) (uint32, error) {
+   script := fmt.Sprintf("(Get-NetRoute -DestinationPrefix %s -PolicyStore ActiveStore | Sort-Object RouteMetric | Select-Object -First 1 -ExpandProperty InterfaceIndex) | ConvertTo-Json -Compress", psQuote(prefix))
+   out, err := w.command(ctx, script)
+   if err != nil { return 0, err }
+   var index uint32
+   if err := json.Unmarshal(out, &index); err != nil || index == 0 {
+    return 0, fmt.Errorf("winroute: cannot determine physical interface for default route %s", prefix)
+   }
+   return index, nil
+  }
+  v4, err := query("0.0.0.0/0")
+  if err != nil { return 0, 0, err }
+  v6, err := query("::/0")
+  if err != nil { return 0, 0, err }
+  return v4, v6, nil
+ }
