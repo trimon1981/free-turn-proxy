@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -115,5 +114,5 @@ public static class ShareLinkImporter
 
     private static JsonArray SplitCsv(string value) =>
         new(value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(JsonValue.Create).ToArray());
+            .Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
 }
