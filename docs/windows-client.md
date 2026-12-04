@@ -56,12 +56,11 @@ DNS and MTU and remove the addresses and routes it added.
 
 ## Desktop application shell
 
-The repository also contains a first WPF desktop shell in `windows/FreeTurn.Desktop`. The Windows CI workflow publishes it as a self-contained .NET 8 application and includes it in the distribution ZIP. It currently provides configuration-file selection, a Wintun prerequisite check, elevated tunnel process launch, live stdout/stderr event logging, and a graceful `stop` command over the child process standard input. The desktop host requests Administrator rights through its application manifest. It can import v1 `freeturn://` share links, validate the resulting client JSON with the Go core before saving, keep a local profile list encrypted with Windows DPAPI (CurrentUser), select and delete profiles, and export/import encrypted `.ftbackup` archives (merge or replace). DPAPI backups are tied to the Windows user context and are not portable as plaintext backups to another user or PC. If an imported share link includes an embedded WG/AWG configuration, the GUI can extract it to a temporary runtime file and launch the experimental direct tunnel. Profiles without embedded WG/AWG configuration are stored but cannot yet be connected through the Windows UI. This is not Android feature parity: the connection workflow still uses the experimental direct wg-quick tunnel executable described above, not the Android TURN relay session. The GUI reports connected only after the tunnel process emits its connected status.
+The repository also contains a first WPF desktop shell in `windows/FreeTurn.Desktop`. The Windows CI workflow publishes it as a self-contained .NET 8 application and includes it in the distribution ZIP. It currently provides configuration-file selection, a Wintun prerequisite check, elevated tunnel process launch, live stdout/stderr event logging, and a graceful `stop` command over the child process standard input. The desktop host requests Administrator rights through its application manifest. It can import v1 `freeturn://` share links, validate the resulting client JSON with the Go core before saving, keep a local profile list encrypted with Windows DPAPI (CurrentUser), select and delete profiles, and export/import encrypted `.ftbackup` archives (merge or replace). DPAPI backups are tied to the Windows user context and are not portable as plaintext backups to another user or PC. An embedded WG/AWG configuration in a share link is the inner device tunnel carried by the FreeTurn TURN session; it must not be launched as a standalone WireGuard tunnel because that bypasses the relay. The GUI therefore stores and validates imported FreeTurn profiles but deliberately does not offer Connect for them until `mobile.StartTunnel` is integrated with Wintun and safe physical-interface socket routing. The separate manual configuration-file workflow remains a direct WG/AWG tunnel and is not a FreeTurn TURN session. This is not Android feature parity.
 
 ## Current limitations
 
-- The application currently accepts a wg-quick style configuration file; it
-  does not yet import Android app subscriptions, QR codes, or APK app state.
+- The standalone tunnel command currently accepts a wg-quick style configuration file. The desktop shell imports v1 `freeturn://` links, but cannot yet run their TURN session; subscription UI, QR scanning, and APK app-state migration are not implemented.
 - It creates a Wintun interface named `FreeTurn`; a conflicting existing
   interface or route can cause startup to fail.
 - Run elevated. NetTCPIP operations require Administrator rights.
@@ -72,7 +71,7 @@ The repository also contains a first WPF desktop shell in `windows/FreeTurn.Desk
 - There is no verified kill switch. Do not treat this client as leak-proof.
 - If the process is forcibly terminated or the PC loses power, cleanup may not
   run. Inspect and restore network settings before reconnecting.
-- The current GUI is only a first shell: no profile database, Android `freeturn://` link/QR import, full relay-mode orchestration, SSH server setup/management, split-tunnel process rules, backup/restore, auto-update, Windows service, or secure credential store is implemented yet.
+- Full TURN relay orchestration, safe socket protection/bypass, QR scanning, subscription management, SSH/VPS setup, split-tunnel process rules, automatic updates, and Windows service integration remain outstanding.
 
 Do not use this build for sensitive traffic until runtime tests confirm tunnel
 handshake, IPv4/IPv6 routing, DNS behavior, reconnect, shutdown rollback, and
