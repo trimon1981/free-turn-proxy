@@ -35,7 +35,7 @@ func Build(cfg *tunnel.Config) (Plan, error) {
 		if !address.IsValid() {
 			return Plan{}, fmt.Errorf("winroute: invalid interface address prefix %q", address)
 		}
-		out.Addresses = append(out.Addresses, address.Masked())
+		out.Addresses = append(out.Addresses, address)
 	}
 	sort.Slice(out.Addresses, func(i, j int) bool { return out.Addresses[i].String() < out.Addresses[j].String() })
 	seenTunnel := map[netip.Prefix]struct{}{}
