@@ -15,6 +15,7 @@
           <TextBlock x:Name="StateText" Text="Отключено" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,18"/>
           <Button x:Name="ConnectButton" Content="Подключить" Background="{StaticResource AccentBrush}" Click="Connect_Click" IsEnabled="False" Margin="0,0,0,10"/>
           <Button x:Name="DisconnectButton" Content="Отключить" Click="Disconnect_Click" IsEnabled="False" Margin="0,0,0,26"/>
+          <Button x:Name="ReconnectButton" Content="Переподключить" Click="Reconnect_Click" IsEnabled="False" Margin="0,-16,0,20"/>
           <Separator Background="#383A46" Margin="0,0,0,20"/>
           <TextBlock Text="ПРОФИЛЬ" Foreground="#9295A5" FontSize="11" Margin="0,0,0,8"/>
           <TextBlock x:Name="ProfileName" Text="Конфигурация не выбрана" TextWrapping="Wrap" Margin="0,0,0,12"/>
