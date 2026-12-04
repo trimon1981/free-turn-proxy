@@ -1,0 +1,51 @@
+<Window x:Class="FreeTurn.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FreeTurn" Height="760" Width="1120" MinHeight="640" MinWidth="900"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource WindowBrush}"
+        Foreground="{StaticResource TextBrush}">
+  <Grid Margin="24">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="250"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="18" Padding="18" Margin="0,0,18,0">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+          <TextBlock Text="FreeTurn" FontSize="27" FontWeight="Bold" Margin="0,4,0,4"/>
+          <TextBlock Text="WINDOWS CLIENT" Foreground="#9295A5" FontSize="11" Margin="2,0,0,24"/>
+          <TextBlock Text="ПОДКЛЮЧЕНИЕ" Foreground="#9295A5" FontSize="11" Margin="0,0,0,8"/>
+          <TextBlock x:Name="StateText" Text="Отключено" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,18"/>
+          <Button x:Name="ConnectButton" Content="Подключить" Background="{StaticResource AccentBrush}" Click="Connect_Click" Margin="0,0,0,10"/>
+          <Button x:Name="DisconnectButton" Content="Отключить" Click="Disconnect_Click" IsEnabled="False" Margin="0,0,0,26"/>
+          <Separator Background="#383A46" Margin="0,0,0,20"/>
+          <TextBlock Text="ПРОФИЛЬ" Foreground="#9295A5" FontSize="11" Margin="0,0,0,8"/>
+          <TextBlock x:Name="ProfileName" Text="Конфигурация не выбрана" TextWrapping="Wrap" Margin="0,0,0,12"/>
+          <Button Content="Открыть конфигурацию" Click="ChooseConfig_Click"/>
+          <Button Content="Проверить Windows" Click="Check_Click" Margin="0,8,0,0"/>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" Text="Экспериментальная версия · Wintun" Foreground="#777B8B" FontSize="10" TextWrapping="Wrap" Margin="0,16,0,0"/>
+      </DockPanel>
+    </Border>
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <StackPanel Grid.Row="0" Margin="0,0,0,22">
+        <TextBlock Text="Обзор" FontSize="28" FontWeight="SemiBold"/>
+        <TextBlock Text="Управление Windows-туннелем FreeTurn" Foreground="#9295A5" Margin="0,5,0,0"/>
+      </StackPanel>
+      <UniformGrid Grid.Row="1" Columns="2" Margin="0,0,0,18">
+        <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="18" Margin="0,0,8,0">
+          <StackPanel><TextBlock Text="СОСТОЯНИЕ" Foreground="#9295A5" FontSize="11"/><TextBlock x:Name="StatusValue" Text="Не подключено" FontSize="20" Margin="0,8,0,0"/></StackPanel>
+        </Border>
+        <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="18" Margin="8,0,0,0">
+          <StackPanel><TextBlock Text="КОНФИГУРАЦИЯ" Foreground="#9295A5" FontSize="11"/><TextBlock x:Name="ConfigValue" Text="Не выбрана" FontSize="20" Margin="0,8,0,0"/></StackPanel>
+        </Border>
+      </UniformGrid>
+      <Border Grid.Row="2" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="18">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Журнал событий" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
+          <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                   VerticalScrollBarVisibility="Auto" Background="#11131A" BorderThickness="0"
+                   FontFamily="Consolas" FontSize="12"/>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>
