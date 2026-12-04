@@ -196,9 +196,11 @@ func (w *WindowsAdapter) setDNS(ctx context.Context, servers []netip.Addr) error
    script := fmt.Sprintf("(Get-NetRoute -DestinationPrefix %s -PolicyStore ActiveStore | Sort-Object RouteMetric | Select-Object -First 1 -ExpandProperty InterfaceIndex) | ConvertTo-Json -Compress", psQuote(prefix))
    out, err := w.command(ctx, script)
    if err != nil { return 0, err }
+   trimmed := strings.TrimSpace(string(out))
+   if trimmed == "" || trimmed == "null" { return 0, nil }
    var index uint32
-   if err := json.Unmarshal(out, &index); err != nil || index == 0 {
-    return 0, fmt.Errorf("winroute: cannot determine physical interface for default route %s", prefix)
+   if err := json.Unmarshal(out, &index); err != nil {
+    return 0, fmt.Errorf("winroute: parse physical interface for default route %s: %w", prefix, err)
    }
    return index, nil
   }
@@ -206,5 +208,6 @@ func (w *WindowsAdapter) setDNS(ctx context.Context, servers []netip.Addr) error
   if err != nil { return 0, 0, err }
   v6, err := query("::/0")
   if err != nil { return 0, 0, err }
+  if v4 == 0 && v6 == 0 { return 0, 0, fmt.Errorf("winroute: no active default route found") }
   return v4, v6, nil
  }
