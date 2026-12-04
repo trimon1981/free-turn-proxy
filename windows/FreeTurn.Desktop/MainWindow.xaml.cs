@@ -41,6 +41,7 @@ public partial class MainWindow : Window
         try
         {
             var profile = ShareLinkImporter.Parse(ShareLinkBox.Text);
+            ValidateImportedProfile(profile);
             _profileStore.Upsert(profile);
             ReloadProfiles();
             ProfilesList.SelectedItem = _profiles.FirstOrDefault(x => x.Id == profile.Id);
@@ -48,6 +49,39 @@ public partial class MainWindow : Window
             ShareLinkBox.Clear();
         }
         catch (Exception ex) { Log($"Ошибка импорта ссылки: {ex.Message}"); }
+    }
+
+    private void ValidateImportedProfile(ConnectionProfile profile)
+    {
+        if (!File.Exists(TunnelExe))
+            throw new InvalidOperationException("Не найдено ядро FreeTurn Windows рядом с приложением. Переустановите полный комплект.");
+        var directory = Path.Combine(Path.GetTempPath(), "FreeTurn", "validation");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, $"profile-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, profile.ConfigJson);
+            var psi = new ProcessStartInfo(TunnelExe)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                WorkingDirectory = AppContext.BaseDirectory
+            };
+            psi.ArgumentList.Add("-validate-client-json");
+            psi.ArgumentList.Add(path);
+            using var process = Process.Start(psi) ?? throw new InvalidOperationException("Не удалось запустить проверку конфигурации.");
+            var stdout = process.StandardOutput.ReadToEnd();
+            var stderr = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            if (process.ExitCode != 0 || !stdout.Contains("CLIENT_CONFIG_VALID", StringComparison.Ordinal))
+                throw new InvalidOperationException(string.IsNullOrWhiteSpace(stderr) ? "Ядро отклонило конфигурацию профиля." : stderr.Trim());
+        }
+        finally
+        {
+            try { if (File.Exists(path)) File.Delete(path); } catch { }
+        }
     }
 
     private void ProfilesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
