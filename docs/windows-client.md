@@ -56,7 +56,7 @@ DNS and MTU and remove the addresses and routes it added.
 
 ## Desktop application shell
 
-The repository also contains a first WPF desktop shell in `windows/FreeTurn.Desktop`. The Windows CI workflow publishes it as a self-contained .NET 8 application and includes it in the distribution ZIP. It currently provides configuration-file selection, a Wintun prerequisite check, tunnel process launch, and an event log. This is an initial UI host, not Android feature parity; the connection workflow still uses the experimental direct wg-quick tunnel executable described above.
+The repository also contains a first WPF desktop shell in `windows/FreeTurn.Desktop`. The Windows CI workflow publishes it as a self-contained .NET 8 application and includes it in the distribution ZIP. It currently provides configuration-file selection, a Wintun prerequisite check, elevated tunnel process launch, live stdout/stderr event logging, and a graceful `stop` command over the child process standard input. The desktop host requests Administrator rights through its application manifest. This is an initial UI host, not Android feature parity; the connection workflow still uses the experimental direct wg-quick tunnel executable described above. The GUI reports connected only after the tunnel process emits its connected status.
 
 ## Current limitations
 
