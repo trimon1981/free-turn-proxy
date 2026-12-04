@@ -256,7 +256,7 @@ func runFreeTurnClientRaw(raw []byte) {
 			status := "healthy"
 			if err != nil { status = "drift" }
 			if status != lastHealth {
-				if err != nil { fmt.Printf("NETWORK:DRIFT ERROR:%s\\n", err) } else { fmt.Println("NETWORK:HEALTHY") }
+				if err != nil { fmt.Printf("NETWORK:DRIFT ERROR:%s\n", err) } else { fmt.Println("NETWORK:HEALTHY") }
 				lastHealth = status
 			}
 		case <-ticker.C:
