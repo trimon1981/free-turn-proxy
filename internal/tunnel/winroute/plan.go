@@ -15,6 +15,8 @@ import (
 // Plan contains routes that must be sent through Wintun and endpoint routes
 // that must remain on the physical network to avoid routing the tunnel into itself.
 type Plan struct {
+	Addresses      []netip.Prefix
+	MTU            int
 	TunnelRoutes   []netip.Prefix
 	EndpointRoutes []netip.Prefix
 	DNS            []netip.Addr
@@ -28,6 +30,14 @@ func Build(cfg *tunnel.Config) (Plan, error) {
 		return Plan{}, fmt.Errorf("winroute: nil tunnel config")
 	}
 	var out Plan
+	out.MTU = cfg.MTU
+	for _, address := range cfg.Addresses {
+		if !address.IsValid() {
+			return Plan{}, fmt.Errorf("winroute: invalid interface address prefix %q", address)
+		}
+		out.Addresses = append(out.Addresses, address.Masked())
+	}
+	sort.Slice(out.Addresses, func(i, j int) bool { return out.Addresses[i].String() < out.Addresses[j].String() })
 	seenTunnel := map[netip.Prefix]struct{}{}
 	seenEndpoint := map[netip.Prefix]struct{}{}
 
