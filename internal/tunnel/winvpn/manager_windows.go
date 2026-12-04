@@ -134,6 +134,20 @@ func (m *Manager) CheckHealth(ctx context.Context) error {
 	return verifier.VerifyPlan(ctx, m.plan)
 }
 
+// RepairRoutes restores only route entries still tracked as owned by the
+// active Windows adapter. DNS and interface settings are deliberately excluded.
+func (m *Manager) RepairRoutes(ctx context.Context) error {
+    m.mu.Lock()
+    defer m.mu.Unlock()
+    if !m.up || m.adapter == nil { return fmt.Errorf("winvpn: tunnel is not active") }
+    repairer, ok := m.adapter.(interface { RepairOwnedRoutes(context.Context, winroute.Plan) error })
+    if !ok { return fmt.Errorf("winvpn: adapter does not support owned-route repair") }
+    if err := repairer.RepairOwnedRoutes(ctx, m.plan); err != nil { return err }
+    verifier, ok := m.adapter.(interface { VerifyPlan(context.Context, winroute.Plan) error })
+    if !ok { return fmt.Errorf("winvpn: adapter does not support health verification") }
+    return verifier.VerifyPlan(ctx, m.plan)
+}
+
 // Stop restores host DNS/routes/addresses before shutting down the AWG device.
 func (m *Manager) Stop(ctx context.Context) error {
 	m.mu.Lock()
