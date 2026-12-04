@@ -309,7 +309,7 @@ public partial class MainWindow : Window
                     }
                     else if (args.Data == "NETWORK:HEALTHY")
                     {
-                        if (StateText.Text == "Обнаружено изменение сети")
+                        if (StateText.Text == "Обнаружено изменение сети" || StateText.Text == "Смена сети")
                         {
                             StateText.Text = "Подключено";
                             StatusValue.Text = "Активно";
