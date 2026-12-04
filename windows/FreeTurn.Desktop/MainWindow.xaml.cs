@@ -1,13 +1,18 @@
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace FreeTurn.Desktop;
 
 public partial class MainWindow : Window
 {
+    private readonly ProfileStore _profileStore = new();
+    private List<ConnectionProfile> _profiles = [];
     private string? _configPath;
+    private string? _temporaryConfigPath;
     private Process? _tunnel;
     private bool _stopping;
 
@@ -15,10 +20,93 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Log("FreeTurn Windows desktop shell запущен с правами администратора.");
-        Log("Выберите конфигурацию WireGuard / AmneziaWG для экспериментального Wintun-туннеля.");
+        Log("Профили сохраняются в зашифрованном виде через Windows DPAPI (CurrentUser).");
+        ReloadProfiles();
     }
 
     private string TunnelExe => Path.Combine(AppContext.BaseDirectory, "free-turn-proxy-windows-tunnel-amd64.exe");
+
+    private void ReloadProfiles()
+    {
+        try
+        {
+            _profiles = _profileStore.Load().OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            ProfilesList.ItemsSource = _profiles;
+        }
+        catch (Exception ex) { Log($"Не удалось загрузить профили: {ex.Message}"); }
+    }
+
+    private void ImportLink_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var profile = ShareLinkImporter.Parse(ShareLinkBox.Text);
+            _profileStore.Upsert(profile);
+            ReloadProfiles();
+            ProfilesList.SelectedItem = _profiles.FirstOrDefault(x => x.Id == profile.Id);
+            Log($"Профиль «{profile.Name}» импортирован и сохранён в DPAPI-хранилище.");
+            ShareLinkBox.Clear();
+        }
+        catch (Exception ex) { Log($"Ошибка импорта ссылки: {ex.Message}"); }
+    }
+
+    private void ProfilesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ProfilesList.SelectedItem is ConnectionProfile profile)
+        {
+            ProfileName.Text = profile.Name;
+            ConfigValue.Text = "Профиль FreeTurn";
+        }
+    }
+
+    private void UseProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProfilesList.SelectedItem is not ConnectionProfile profile)
+        {
+            Log("Выберите профиль из списка.");
+            return;
+        }
+        try
+        {
+            using var doc = JsonDocument.Parse(profile.ConfigJson);
+            if (!doc.RootElement.TryGetProperty("tunnel", out var tunnel) ||
+                !tunnel.TryGetProperty("config", out var config) ||
+                string.IsNullOrWhiteSpace(config.GetString()))
+            {
+                _configPath = null;
+                Log("Профиль сохранён. В нём нет WG/AWG-конфигурации: подключение через полный TURN-сеанс пока не реализовано в Windows-клиенте.");
+                return;
+            }
+
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FreeTurn", "runtime");
+            Directory.CreateDirectory(directory);
+            _temporaryConfigPath = Path.Combine(directory, $"profile-{Guid.NewGuid():N}.conf");
+            File.WriteAllText(_temporaryConfigPath, config.GetString()!);
+            _configPath = _temporaryConfigPath;
+            ProfileName.Text = profile.Name;
+            ConfigValue.Text = "Импортированный WG/AWG профиль";
+            Log($"Выбран профиль «{profile.Name}». Сейчас доступен только прямой WG/AWG-туннель; TURN-маршрутизация Android пока не подключена.");
+        }
+        catch (Exception ex) { Log($"Не удалось подготовить профиль: {ex.Message}"); }
+    }
+
+    private void DeleteProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProfilesList.SelectedItem is not ConnectionProfile profile) return;
+        if (MessageBox.Show(this, $"Удалить профиль «{profile.Name}»?", "FreeTurn", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+        try
+        {
+            _profileStore.Delete(profile.Id);
+            if (_temporaryConfigPath is not null) TryDeleteTemporaryConfig();
+            _configPath = null;
+            ReloadProfiles();
+            ProfileName.Text = "Конфигурация не выбрана";
+            ConfigValue.Text = "Не выбрана";
+            Log($"Профиль «{profile.Name}» удалён.");
+        }
+        catch (Exception ex) { Log($"Не удалось удалить профиль: {ex.Message}"); }
+    }
 
     private void ChooseConfig_Click(object sender, RoutedEventArgs e)
     {
@@ -29,6 +117,7 @@ public partial class MainWindow : Window
             CheckFileExists = true
         };
         if (dialog.ShowDialog(this) != true) return;
+        TryDeleteTemporaryConfig();
         _configPath = dialog.FileName;
         ProfileName.Text = Path.GetFileName(_configPath);
         ConfigValue.Text = Path.GetFileName(_configPath);
@@ -76,7 +165,7 @@ public partial class MainWindow : Window
         if (_tunnel is { HasExited: false }) return;
         if (_configPath is null || !File.Exists(_configPath))
         {
-            Log("Сначала выберите файл конфигурации.");
+            Log("Сначала выберите WG/AWG конфигурацию или профиль, содержащий WG/AWG-конфигурацию.");
             return;
         }
         if (!File.Exists(TunnelExe))
@@ -115,10 +204,7 @@ public partial class MainWindow : Window
                         StateText.Text = "Отключение…";
                         StatusValue.Text = "Отключение";
                     }
-                    else if (args.Data == "STATUS:DISCONNECTED")
-                    {
-                        SetDisconnected();
-                    }
+                    else if (args.Data == "STATUS:DISCONNECTED") SetDisconnected();
                 });
             };
             process.ErrorDataReceived += (_, args) =>
@@ -131,6 +217,7 @@ public partial class MainWindow : Window
                 SetDisconnected();
                 Log($"Процесс туннеля завершился (код {exitCode}).");
                 _stopping = false;
+                TryDeleteTemporaryConfig();
             });
 
             if (!process.Start())
@@ -179,6 +266,14 @@ public partial class MainWindow : Window
         }
     }
 
+    private void TryDeleteTemporaryConfig()
+    {
+        if (_temporaryConfigPath is null) return;
+        try { if (File.Exists(_temporaryConfigPath)) File.Delete(_temporaryConfigPath); }
+        catch (Exception ex) { Log($"Не удалось удалить временный файл конфигурации: {ex.Message}"); }
+        _temporaryConfigPath = null;
+    }
+
     private void SetDisconnected()
     {
         StateText.Text = "Отключено";
@@ -197,6 +292,8 @@ public partial class MainWindow : Window
     {
         if (_tunnel is { HasExited: false })
             Log("Туннель ещё работает. Не завершайте приложение через диспетчер задач; сначала отключите VPN.");
+        else
+            TryDeleteTemporaryConfig();
         base.OnClosed(e);
     }
 }
