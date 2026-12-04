@@ -188,6 +188,38 @@ func (w *WindowsAdapter) setDNS(ctx context.Context, servers []netip.Addr) error
 }
 
 
+// VerifyPlan checks that the active interface still contains the network
+// state applied by the transaction. It is read-only and does not repair drift.
+func (w *WindowsAdapter) VerifyPlan(ctx context.Context, plan Plan) error {
+	alias := psQuote(w.Alias)
+	script := fmt.Sprintf("$a=Get-NetAdapter -Name %s -ErrorAction SilentlyContinue; $i=Get-NetIPInterface -InterfaceAlias %s -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1; $dns=@(Get-DnsClientServerAddress -InterfaceAlias %s -ErrorAction SilentlyContinue | ForEach-Object { $_.ServerAddresses }); $ips=@(Get-NetIPAddress -InterfaceAlias %s -PolicyStore ActiveStore -ErrorAction SilentlyContinue | ForEach-Object { $_.IPAddress + '/' + $_.PrefixLength }); $routes=@(Get-NetRoute -InterfaceAlias %s -PolicyStore ActiveStore -ErrorAction SilentlyContinue | ForEach-Object { $_.DestinationPrefix }); $wantDNS=@(%s); $wantIPs=@(%s); $wantRoutes=@(%s); $dnsOK=($wantDNS.Count -eq 0 -or (@($wantDNS | Where-Object { $dns -contains $_ }).Count -eq $wantDNS.Count)); $ipOK=(@($wantIPs | Where-Object { $ips -contains $_ }).Count -eq $wantIPs.Count); $routeOK=(@($wantRoutes | Where-Object { $routes -contains $_ }).Count -eq $wantRoutes.Count); [pscustomobject]@{adapter=($null -ne $a -and $a.Status -eq 'Up'); mtu=($null -ne $i -and $i.NlMtuBytes -eq %d); dns=$dnsOK; addresses=$ipOK; routes=$routeOK} | ConvertTo-Json -Compress",
+		alias, alias, alias, alias, alias,
+		psArrayAddrs(plan.DNS), psArrayPrefixes(plan.Addresses), psArrayPrefixes(plan.TunnelRoutes), plan.MTU)
+	out, err := w.command(ctx, script)
+	if err != nil { return fmt.Errorf("winroute: query active tunnel health: %w", err) }
+	var state struct { Adapter bool `json:"adapter"`; MTU bool `json:"mtu"`; DNS bool `json:"dns"`; Addresses bool `json:"addresses"`; Routes bool `json:"routes"` }
+	if err := json.Unmarshal(out, &state); err != nil { return fmt.Errorf("winroute: parse active tunnel health: %w", err) }
+	var failed []string
+	if !state.Adapter { failed = append(failed, "Wintun adapter is missing or down") }
+	if !state.MTU { failed = append(failed, "interface MTU differs from tunnel plan") }
+	if !state.DNS { failed = append(failed, "configured DNS servers are missing") }
+	if !state.Addresses { failed = append(failed, "one or more tunnel addresses are missing") }
+	if !state.Routes { failed = append(failed, "one or more tunnel routes are missing") }
+	if len(failed) > 0 { return fmt.Errorf("winroute: active tunnel network drift: %s", strings.Join(failed, "; ")) }
+	return nil
+}
+
+func psArrayAddrs(items []netip.Addr) string {
+	values := make([]string, 0, len(items))
+	for _, item := range items { values = append(values, psQuote(item.String())) }
+	return "@(" + strings.Join(values, ",") + ")"
+}
+func psArrayPrefixes(items []netip.Prefix) string {
+	values := make([]string, 0, len(items))
+	for _, item := range items { values = append(values, psQuote(item.String())) }
+	return "@(" + strings.Join(values, ",") + ")"
+}
+
  // PhysicalInterfaceIndices returns the currently preferred default-route
  // interface for each address family. It must be called before tunnel routes
  // are installed, while the host's original default routes are still active.
