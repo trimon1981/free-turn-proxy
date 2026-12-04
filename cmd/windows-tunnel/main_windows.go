@@ -1,0 +1,53 @@
+//go:build windows
+
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/wgconf"
+	"github.com/samosvalishe/free-turn-proxy/internal/tunnel/winvpn"
+)
+
+func main() {
+	configPath := flag.String("config", "", "path to WireGuard/AmneziaWG configuration file")
+	flag.Parse()
+	if *configPath == "" {
+		fmt.Fprintln(os.Stderr, "usage: free-turn-proxy-windows -config <path>")
+		os.Exit(2)
+	}
+	raw, err := os.ReadFile(*configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "read config: %v\n", err)
+		os.Exit(1)
+	}
+	cfg, err := wgconf.Parse(string(raw))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "parse tunnel config: %v\n", err)
+		os.Exit(1)
+	}
+
+	manager := winvpn.New()
+	runCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+	if err := manager.Start(runCtx, cfg); err != nil {
+		fmt.Fprintf(os.Stderr, "start tunnel: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Println("FreeTurn Windows tunnel is running. Press Ctrl+C to disconnect.")
+	<-runCtx.Done()
+
+	cleanupCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := manager.Stop(cleanupCtx); err != nil {
+		fmt.Fprintf(os.Stderr, "disconnect cleanup failed: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Println("FreeTurn Windows tunnel stopped.")
+}
