@@ -172,21 +172,17 @@ func (w *WindowsAdapter) SetDNS(ctx context.Context, servers []netip.Addr) error
 }
 
 func (w *WindowsAdapter) setDNS(ctx context.Context, servers []netip.Addr) error {
-	v4, v6 := make([]string, 0), make([]string, 0)
+	quoted := make([]string, 0, len(servers))
 	for _, ip := range servers {
 		if !ip.IsValid() { return fmt.Errorf("winroute: invalid DNS address") }
-		if ip.Is4() { v4 = append(v4, ip.String()) } else { v6 = append(v6, ip.String()) }
+		quoted = append(quoted, psQuote(ip.String()))
 	}
-	parts := make([]string, 0, 2)
-	for _, item := range []struct{ family string; values []string }{{"IPv4", v4}, {"IPv6", v6}} {
-		if len(item.values) == 0 {
-			parts = append(parts, fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias %s -AddressFamily %s -ResetServerAddresses", psQuote(w.Alias), item.family))
-		} else {
-			quoted := make([]string, len(item.values))
-			for i, value := range item.values { quoted[i] = psQuote(value) }
-			parts = append(parts, fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias %s -AddressFamily %s -ServerAddresses @(%s)", psQuote(w.Alias), item.family, strings.Join(quoted, ",")))
-		}
+	var script string
+	if len(quoted) == 0 {
+		script = fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias %s -ResetServerAddresses", psQuote(w.Alias))
+	} else {
+		script = fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias %s -ServerAddresses @(%s)", psQuote(w.Alias), strings.Join(quoted, ","))
 	}
-	_, err := w.command(ctx, strings.Join(parts, "; "))
+	_, err := w.command(ctx, script)
 	return err
 }
