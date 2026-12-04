@@ -115,3 +115,17 @@ func TestApplyRejectsInvalidMTUBeforeChangingNetwork(t *testing.T) {
 	if _, err := Apply(context.Background(), a, Plan{MTU: 0}); err == nil { t.Fatal("expected invalid MTU") }
 	if len(a.events) != 0 { t.Fatalf("network touched before validation: %v", a.events) }
 }
+
+func TestApplyRestoresDNSWhenDNSUpdateReportsFailure(t *testing.T) {
+	a := &fakeAdapter{failAt: "dns:1.1.1.1"}
+	plan := Plan{
+		MTU: 1280,
+		DNS: []netip.Addr{netip.MustParseAddr("1.1.1.1")},
+	}
+	state, err := Apply(context.Background(), a, plan)
+	if err == nil { t.Fatal("expected DNS update failure") }
+	if state != nil { t.Fatal("expected completed rollback to discard state") }
+	wantTail := []string{"dns:1.1.1.1", "dns:9.9.9.9", "mtu:1500"}
+	got := a.events[len(a.events)-len(wantTail):]
+	if !reflect.DeepEqual(got, wantTail) { t.Fatalf("rollback tail=%v, want %v", got, wantTail) }
+}
