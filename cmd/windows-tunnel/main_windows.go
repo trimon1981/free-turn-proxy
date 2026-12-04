@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -180,9 +181,19 @@ func runFreeTurnClient(path string) {
 	go func() {
 		scanner := bufio.NewScanner(os.Stdin)
 		for scanner.Scan() {
-			if strings.EqualFold(strings.TrimSpace(scanner.Text()), "stop") {
+			line := strings.TrimSpace(scanner.Text())
+			if strings.EqualFold(line, "stop") {
 				select { case stopCommand <- struct{}{}: default: }
 				return
+			}
+			const prefix = "vk-session "
+			if strings.HasPrefix(line, prefix) {
+				payload, err := base64.RawStdEncoding.DecodeString(strings.TrimSpace(strings.TrimPrefix(line, prefix)))
+				if err != nil { fmt.Fprintln(os.Stderr, "VK session payload rejected"); continue }
+				var input struct { Cookies string; UserAgent string }
+				if err := json.Unmarshal(payload, &input); err != nil || strings.TrimSpace(input.Cookies) == "" { fmt.Fprintln(os.Stderr, "VK session payload rejected"); continue }
+				if err := mobile.SetVKSession(input.Cookies, input.UserAgent); err != nil { fmt.Fprintln(os.Stderr, "VK session rejected: "+err.Error()); continue }
+				fmt.Println("STATUS:VK_SESSION_ACCEPTED")
 			}
 		}
 	}()
