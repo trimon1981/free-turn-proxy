@@ -84,7 +84,7 @@ func TestWindowsAdapterPinsEndpointToPhysicalRoute(t *testing.T) {
 	if err := adapter.AddEndpointRoute(context.Background(), prefix); err != nil { t.Fatal(err) }
 	if err := adapter.RemoveEndpointRoute(context.Background(), prefix); err != nil { t.Fatal(err) }
 	if len(scripts) != 3 { t.Fatalf("got %d commands, want lookup/add/remove", len(scripts)) }
-	if !strings.Contains(scripts[1], "-InterfaceIndex 12") || !strings.Contains(scripts[1], "'192.0.2.1'") {
+	if !strings.Contains(scripts[1], "-InterfaceIndex 12") || !strings.Contains(scripts[1], "'192.0.2.1'") || !strings.Contains(scripts[1], "Get-NetRoute -DestinationPrefix '203.0.113.8/32'") || !strings.Contains(scripts[1], "Refusing to replace an existing active endpoint route") {
 		t.Fatalf("endpoint route was not pinned to physical next hop: %s", scripts[1])
 	}
 	if !strings.Contains(scripts[2], "-InterfaceIndex 12") {
@@ -107,7 +107,7 @@ func TestWindowsAdapterAddsAndRemovesTunnelRoute(t *testing.T) {
 	if err := adapter.AddTunnelRoute(context.Background(), prefix); err != nil { t.Fatal(err) }
 	if err := adapter.RemoveTunnelRoute(context.Background(), prefix); err != nil { t.Fatal(err) }
 	if len(scripts) != 3 { t.Fatalf("got %d commands, want index/add/remove", len(scripts)) }
-	if !strings.Contains(scripts[1], "-InterfaceIndex 42") || !strings.Contains(scripts[1], "-NextHop '0.0.0.0'") {
+	if !strings.Contains(scripts[1], "-InterfaceIndex 42") || !strings.Contains(scripts[1], "-NextHop '0.0.0.0'") || !strings.Contains(scripts[1], "Get-NetRoute -DestinationPrefix '0.0.0.0/1'") || !strings.Contains(scripts[1], "Refusing to replace an existing active tunnel route") {
 		t.Fatalf("unexpected tunnel route command: %s", scripts[1])
 	}
 	if !strings.Contains(scripts[2], "-InterfaceIndex 42") {
