@@ -49,8 +49,8 @@ public sealed class DiagnosticLog
     public static string RedactForDisplay(string value)
     {
         value = Regex.Replace(value,
-            @"(?i)(cookie|set-cookie|authorization|proxy-authorization|privatekey|private_key|obfkey|password|access_token|refresh_token)(\s*[=:]\s*)([^\s,;]+)",
-            "$1$2[REDACTED]");
+            @"(?i)(?:""(?:cookie|cookies|set-cookie|authorization|proxy-authorization|privatekey|private_key|obfkey|password|access_token|refresh_token)""\\s*:\\s*""?|(?:cookie|cookies|set-cookie|authorization|proxy-authorization|privatekey|private_key|obfkey|password|access_token|refresh_token)\\s*[=:]\\s*)[^""\\r\\n,;]+",
+            "[REDACTED]");
         value = Regex.Replace(value,
             @"(?i)([?&](?:token|key|cookie|auth|password)=)[^&\s]+",
             "$1[REDACTED]");
