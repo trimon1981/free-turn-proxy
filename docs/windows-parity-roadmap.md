@@ -21,14 +21,18 @@ The Android implementation is not just a wrapper around a standalone WireGuard c
 
 ## Current Windows branch status
 
-The current `windows-port` branch provides an experimental command-line host for a direct WireGuard/AmneziaWG-style configuration:
+The `windows-port` branch now contains an experimental WPF desktop shell and a Windows host for the Go mobile TURN session:
 
-- Wintun-backed AWG device startup.
-- Windows interface address, route, DNS and MTU transaction/rollback.
-- Read-only prerequisite diagnostics.
-- Windows amd64 build and ZIP packaging.
+- Wintun-backed packet I/O and AWG device integration with transactional Windows address/route/DNS/MTU setup and rollback.
+- `freeturn://` profile import/validation, DPAPI-protected profile storage and encrypted backup/restore.
+- Native TURN session startup through the Go mobile API, stdin control for stop/reconnect/VK session handoff, and transient relay retry/backoff.
+- Read-only network health checks, conservative recovery of routes owned by the live tunnel instance, physical-uplink change detection, and DNS ownership-aware restoration.
+- VK session DPAPI protection, WPF connection controls, Windows diagnostics, persistent redacted logs and log export.
+- Windows amd64 packaging and CI workflow.
 
-This is useful platform groundwork, but it is not yet Android app parity. In particular, the current `cmd/windows-tunnel` path parses a wg-quick configuration and starts the AWG backend directly. It does not yet construct the Android core's full `config.ClientJSON`, run its TURN relay/session orchestration, or provide the Android app's profile/server-management UI.
+These features are implemented in the branch but are not yet a release-quality product. Real-host routing, traffic, reconnect, rollback, sleep/resume, DNS/IPv6 leak behavior and WPF build/runtime still require successful Windows CI and hands-on Windows 10/11 validation.
+
+Split-tunnel status is deliberately narrower: the route planner sends only the configured WireGuard/AWG `AllowedIPs` through Wintun (including safe /1 expansion for default routes). This is network-prefix routing, not per-application split tunneling. There is no Windows Filtering Platform (WFP) application-identity policy engine in the branch yet; the UI must not imply that Android package-based app rules are already supported.
 
 ## Target Windows architecture
 
