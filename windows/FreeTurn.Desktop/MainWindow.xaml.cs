@@ -11,6 +11,7 @@ namespace FreeTurn.Desktop;
 public partial class MainWindow : Window
 {
     private readonly ProfileStore _profileStore = new();
+    private readonly DiagnosticLog _diagnosticLog = new();
     private List<ConnectionProfile> _profiles = [];
     private string? _configPath;
     private string? _clientConfigJson;
@@ -22,6 +23,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Log("FreeTurn Windows desktop shell запущен с правами администратора.");
+        Log($"Локальный журнал диагностики: {_diagnosticLog.PathName}");
         Log("Профили сохраняются в зашифрованном виде через Windows DPAPI (CurrentUser).");
         ReloadProfiles();
         UpdateConnectAvailability();
@@ -489,8 +491,30 @@ public partial class MainWindow : Window
 
     private void Log(string message)
     {
-        LogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
+        var safeMessage = DiagnosticLog.RedactForDisplay(message);
+        LogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {safeMessage}{Environment.NewLine}");
         LogBox.ScrollToEnd();
+        try { _diagnosticLog.Append(safeMessage); }
+        catch (Exception ex) { LogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] Не удалось записать файл журнала: {ex.Message}{Environment.NewLine}"); }
+    }
+
+    private void ExportLog_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new SaveFileDialog
+            {
+                Title = "Экспортировать журнал FreeTurn",
+                Filter = "Text log (*.log)|*.log|Text file (*.txt)|*.txt",
+                DefaultExt = ".log",
+                FileName = $"freeturn-{DateTime.Now:yyyyMMdd-HHmmss}.log"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            _diagnosticLog.Export(dialog.FileName);
+            MessageBox.Show(this, "Журнал экспортирован. Cookie, токены и ключи маскируются при записи.",
+                "FreeTurn", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) { Log($"Не удалось экспортировать журнал: {ex.Message}"); }
     }
 
     protected override void OnClosing(CancelEventArgs e)
