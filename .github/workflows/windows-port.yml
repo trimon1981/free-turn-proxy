@@ -52,6 +52,9 @@ jobs:
       - name: Publish Windows desktop app
         run: dotnet publish windows/FreeTurn.Desktop/FreeTurn.Desktop.csproj -c Release -r win-x64 --self-contained true -o dist/desktop
 
+      - name: Check Windows diagnostic redaction
+        run: dotnet run --project windows/FreeTurn.Desktop.Tests/FreeTurn.Desktop.Tests.csproj -c Release
+
       - name: Download Go modules
         run: go mod download
 
