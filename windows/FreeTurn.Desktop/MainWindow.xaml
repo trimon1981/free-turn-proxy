@@ -59,7 +59,10 @@
       </UniformGrid>
       <Border Grid.Row="2" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="18">
         <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Text="Журнал событий" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
+          <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,12">
+            <TextBlock Text="Журнал событий" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <Button Content="Экспорт журнала" Click="ExportLog_Click" Padding="12,5" Margin="12,0,0,0"/>
+          </DockPanel>
           <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
                    VerticalScrollBarVisibility="Auto" Background="#11131A" BorderThickness="0"
                    FontFamily="Consolas" FontSize="12"/>
