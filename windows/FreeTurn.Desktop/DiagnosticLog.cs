@@ -41,8 +41,13 @@ public sealed class DiagnosticLog
     {
         lock (_gate)
         {
-            if (!File.Exists(_path)) File.WriteAllText(_path, string.Empty);
-            File.Copy(_path, destination, true);
+            using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None);
+            foreach (var source in new[] { _path + ".1", _path })
+            {
+                if (!File.Exists(source)) continue;
+                using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                input.CopyTo(output);
+            }
         }
     }
 
