@@ -35,9 +35,12 @@ func TestRelayDiagnosticsKeepSessionIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	failure := fmt.Errorf("%w: test stop", provider.ErrFatalNoStreams)
 	for _, s := range []*Session{first, second} {
-		if err := s.relayLoop(t.Context(), func(context.Context) error { return failure }); !errors.Is(err, failure) {
+		ctx, cancel := context.WithCancel(t.Context())
+		if err := s.relayLoop(ctx, func(context.Context) error {
+			cancel()
+			return nil
+		}); err != nil {
 			t.Fatalf("relay result = %v", err)
 		}
 	}
@@ -50,7 +53,7 @@ func TestRelayDiagnosticsKeepSessionIdentity(t *testing.T) {
 		t.Fatalf("session identity lost: %v", log.lines)
 	}
 	for _, i := range []int{1, 3} {
-		if !strings.Contains(log.lines[i], "generation=1 reason=finished elapsed=") {
+		if !strings.Contains(log.lines[i], "generation=1 reason=cancelled elapsed=") {
 			t.Fatalf("missing attempt result: %s", log.lines[i])
 		}
 	}
