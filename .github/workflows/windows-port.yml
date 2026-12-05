@@ -1,4 +1,5 @@
 name: Windows port checks
+# Keep the latest Windows desktop/core integration under continuous validation.
 
 on:
   push:
