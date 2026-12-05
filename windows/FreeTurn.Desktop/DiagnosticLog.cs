@@ -22,7 +22,7 @@ public sealed class DiagnosticLog
 
     public void Append(string line)
     {
-        var safe = Redact(line);
+        var safe = RedactForDisplay(line);
         var record = $"[{DateTimeOffset.Now:O}] {safe}{Environment.NewLine}";
         lock (_gate)
         {
@@ -46,7 +46,7 @@ public sealed class DiagnosticLog
         }
     }
 
-    private static string Redact(string value)
+    public static string RedactForDisplay(string value)
     {
         value = Regex.Replace(value,
             @"(?i)(cookie|set-cookie|authorization|proxy-authorization|privatekey|private_key|obfkey|password|access_token|refresh_token)(\s*[=:]\s*)([^\s,;]+)",
