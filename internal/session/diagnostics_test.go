@@ -10,6 +10,7 @@ import (
 
 	"github.com/samosvalishe/free-turn-proxy/internal/config"
 	"github.com/samosvalishe/free-turn-proxy/internal/logx"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider"
 )
 
 type diagnosticLog struct {
@@ -34,7 +35,7 @@ func TestRelayDiagnosticsKeepSessionIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	failure := errors.New("test stop")
+	failure := fmt.Errorf("%w: test stop", provider.ErrFatalNoStreams)
 	for _, s := range []*Session{first, second} {
 		if err := s.relayLoop(t.Context(), func(context.Context) error { return failure }); !errors.Is(err, failure) {
 			t.Fatalf("relay result = %v", err)
